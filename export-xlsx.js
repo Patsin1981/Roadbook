@@ -267,7 +267,10 @@
         // information: danger marks, control code + time, instruction, note, GPS at controls
         ws.mergeCells(r, 6, r, 10);
         var lines = [];
-        var main = ctx.lang === 'en' ? (p.en || p.th) : (p.th || p.en);
+        // instruction language: Thai + English (default), or one of them
+        var xl = cfg.xlLang || 'both', second = '';
+        var main = xl === 'en' ? (p.en || p.th) : xl === 'th' ? (p.th || p.en) : (p.th || p.en);
+        if (xl === 'both' && p.th && p.en && p.en.trim() !== p.th.trim()) second = p.en;
         var code = p.code || (ctx.isControl(p) ? p.type : '');
         // don't repeat the code when the instruction already says it (e.g. code START, text "START SS1")
         if (code && main && main.toUpperCase().indexOf(code.toUpperCase()) >= 0) code = '';
@@ -275,12 +278,19 @@
         if (head.trim() || p.time) lines.push((head.trim() + (p.time ? '  ' + p.time : '')).trim());
         if (p.place) lines.push(p.place);
         if (main) lines.push(main);
-        if (p.note) lines.push(p.note);
-        if (ctx.isControl(p)) lines.push(coordText(p, cfg.coordFmt));
-        if (seeNo[p.id]) lines.push('(' + t('xl.seePhoto', { n: seeNo[p.id] }) + ')');
+        var after = [];
+        if (p.note) after.push(p.note);
+        if (ctx.isControl(p)) after.push(coordText(p, cfg.coordFmt));
+        if (seeNo[p.id]) after.push('(' + t('xl.seePhoto', { n: seeNo[p.id] }) + ')');
         var info = ws.getCell(r, 6);
-        info.value = lines.join('\n');
         cellStyle(info, { size: 16, bold: false, color: p.type === 'DANGER' ? 'FFD0021B' : undefined });
+        if (second) {
+          // English under the Thai, a little smaller, in one cell
+          var base = { name: FONT, size: 16, color: { argb: p.type === 'DANGER' ? 'FFD0021B' : 'FF000000' } };
+          var rt = [{ text: lines.join('\n') + '\n', font: base }, { text: second, font: Object.assign({}, base, { size: 13, italic: false, color: { argb: p.type === 'DANGER' ? 'FFD0021B' : 'FF333333' } }) }];
+          if (after.length) rt.push({ text: '\n' + after.join('\n'), font: base });
+          info.value = { richText: rt };
+        } else info.value = lines.concat(after).join('\n');
         boxRange(ws, r, 6, r, 10);
         if (ctx.symbolsPng && p.sym && p.sym.length) {
           info.alignment = { horizontal: 'center', vertical: 'top', wrapText: true };
