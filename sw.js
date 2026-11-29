@@ -1,5 +1,5 @@
 /* Rally Roadbook service worker */
-var VER = '2.10.2';
+var VER = '2.10.3';
 var SHELL = ['./', 'index.html', 'app.css', 'app.js', 'core.js', 'i18n.js', 'symbols.js', 'overview.js', 'photos.js', 'export-xlsx.js', 'vendor/exceljs/exceljs.min.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'vendor/leaflet/images/layers.png', 'vendor/leaflet/images/layers-2x.png', 'vendor/leaflet/images/marker-icon.png', 'vendor/leaflet/images/marker-icon-2x.png', 'vendor/leaflet/images/marker-shadow.png',
@@ -14,7 +14,9 @@ self.addEventListener('install', function (e) {
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
-    return Promise.all(ks.filter(function (k) { return k !== VER && k !== TILES; }).map(function (k) { return caches.delete(k); }));
+    // delete only this app's own old versions (named like 2.10.1) and its share cache: the nav app
+    // (roadbook-nav) lives on the same origin and its caches ('rbn-…') must survive our updates
+    return Promise.all(ks.filter(function (k) { return k !== VER && (/^\d+\.\d+\.\d+$/.test(k) || k === 'rb-share'); }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 self.addEventListener('message', function (e) { 
