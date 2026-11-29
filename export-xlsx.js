@@ -12,7 +12,9 @@
   var ROW_PX = DATA_ROW_H * 4 / 3;
   var DIR_W = 27.4, DIR_PX = Math.floor(DIR_W * 7 + 5); // direction column (E) in characters and in pixels
   var FIRST = 8;
-  var OV_MAX_H = 560;         // overview map height in px: header + map fit one A5 / A4 portrait page              // first data row
+  var OV_MAX_H = 430;         // overview map height in px: header + map fit one page even when Google Sheets prints it unscaled
+  // instruction text sizes (pt) for the "font size in the Excel book" setting
+  var XL_FONT = { normal: { th: 16, en: 13 }, large: { th: 20, en: 16 }, xl: { th: 24, en: 18 } };              // first data row
 
   // page numbers are off by default: the printed book has other pages too and is numbered when it is put together
   function pageNo(cfg) { return cfg.xlPageNo === 'on' ? '   &P' : ''; }
@@ -284,20 +286,22 @@
         var wl = p.type === 'DANGER' ? (p.danger || 1) : (p.warn || 0), head = (wl ? '!'.repeat(wl) + ' ' : '') + code;
         if (head.trim() || p.time) lines.push((head.trim() + (p.time ? '  ' + p.time : '')).trim());
         if (p.place) lines.push(p.place);
-        if (main) lines.push(main);
         var after = [];
         if (p.note) after.push(p.note);
         if (ctx.isControl(p)) after.push(coordText(p, cfg.coordFmt));
         if (seeNo[p.id]) after.push('(' + t('xl.seePhoto', { n: seeNo[p.id] }) + ')');
-        var info = ws.getCell(r, 6);
-        cellStyle(info, { size: 16, bold: false, color: p.type === 'DANGER' ? 'FFD0021B' : undefined });
-        if (second) {
-          // English under the Thai, a little smaller, in one cell
-          var base = { name: FONT, size: 16, color: { argb: p.type === 'DANGER' ? 'FFD0021B' : 'FF000000' } };
-          var rt = [{ text: lines.join('\n') + '\n', font: base }, { text: second, font: Object.assign({}, base, { size: 13, italic: false, color: { argb: p.type === 'DANGER' ? 'FFD0021B' : 'FF333333' } }) }];
-          if (after.length) rt.push({ text: '\n' + after.join('\n'), font: base });
-          info.value = { richText: rt };
-        } else info.value = lines.concat(after).join('\n');
+        var info = ws.getCell(r, 6), red = p.type === 'DANGER';
+        cellStyle(info, { size: 16, bold: false, color: red ? 'FFD0021B' : undefined });
+        // one cell, several sizes: code / place and note / GPS stay 16, the instruction follows the font-size setting
+        var fs = XL_FONT[cfg.xlFont] || XL_FONT.large;
+        var base = { name: FONT, size: 16, color: { argb: red ? 'FFD0021B' : 'FF000000' } };
+        var rt = [];
+        var add = function (text, font) { if (text) rt.push({ text: (rt.length ? '\n' : '') + text, font: font }); };
+        add(lines.join('\n'), base);
+        add(main, Object.assign({}, base, { size: fs.th }));
+        add(second, Object.assign({}, base, { size: fs.en, color: { argb: red ? 'FFD0021B' : 'FF333333' } }));
+        add(after.join('\n'), base);
+        info.value = rt.length ? { richText: rt } : '';
         boxRange(ws, r, 6, r, 10);
         if (ctx.symbolsPng && p.sym && p.sym.length) {
           info.alignment = { horizontal: 'center', vertical: 'top', wrapText: true };
