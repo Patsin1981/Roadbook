@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.9.3';
+  var APP_VER = '2.9.4';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -29,7 +29,7 @@
     lang: null, night: 'off', navDec: 2, alerts: [300, 100, 50], sound: true, vib: true, map: true, rec: true,
     offRoute: 40, navAcc: 50, recAcc: 30, markFx: true, layer: 'osm', drawSnap: true,
     clockOffset: 0, tsdFmt: 's', partial: 'point', hold: true, backup: true,
-    paper: 'A5', coordFmt: 'ddm', xlPhotos: true, refMark: true, lineW: '4.5', xlLang: 'both', curve: 'sharp', navApp: 'gmaps',
+    paper: 'A5', coordFmt: 'ddm', xlPhotos: true, refMark: true, lineW: '4.5', xlLang: 'both', xlPageNo: 'off', curve: 'sharp', navApp: 'gmaps',
     theme: 'royal'
   };
   var CFG = (function () {
@@ -3101,6 +3101,7 @@
         rowH(t('set.curve'), segH('curve', [['sharp', t('curve.sharp')], ['soft', t('curve.soft')], ['wide', t('curve.wide')], ['gps', t('curve.gps')]])) +
         rowH(t('set.lineW'), segH('lineW', [['6', t('lineW.thick')], ['4.5', t('lineW.mid')], ['3.5', t('lineW.thin')]])) +
         rowH(t('set.xlLang'), segH('xlLang', [['both', t('xlLang.both')], ['th', 'ไทย'], ['en', 'English']])) +
+        rowH(t('set.xlPageNo'), segH('xlPageNo', [['off', t('xlPageNo.off')], ['on', t('xlPageNo.on')]])) +
         chkH('refMark', t('set.refMark')) + chkH('xlPhotos', t('set.xlPhotos')),
         '<button type="button" id="sSaveDrive">' + t('set.saveDrive') + '</button>',
         t('set.docsNote')) +

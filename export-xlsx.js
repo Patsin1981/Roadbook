@@ -11,8 +11,11 @@
                               // the manual page breaks still put 5 (not 4) boxes on each A5 / A4 page
   var ROW_PX = DATA_ROW_H * 4 / 3;
   var DIR_W = 27.4, DIR_PX = Math.floor(DIR_W * 7 + 5); // direction column (E) in characters and in pixels
-  var FIRST = 8;              // first data row
+  var FIRST = 8;
+  var OV_MAX_H = 560;         // overview map height in px: header + map fit one A5 / A4 portrait page              // first data row
 
+  // page numbers are off by default: the printed book has other pages too and is numbered when it is put together
+  function pageNo(cfg) { return cfg.xlPageNo === 'on' ? '   &P' : ''; }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function ddm(v, pos, neg) {
     var h = v >= 0 ? pos : neg, a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60;
@@ -55,7 +58,7 @@
       },
       views: [{ showGridLines: false }]
     });
-    ws.headerFooter.oddFooter = '&C&"Tahoma"&9' + (ctx.project.name || '') + '  ' + title + '   &P / &N';
+    ws.headerFooter.oddFooter = '&C&"Tahoma"&9' + (ctx.project.name || '') + '  ' + title + pageNo(ctx.cfg);
     var cols = [{ width: 2 }]; for (var i = 0; i < 8; i++) cols.push({ width: PCOL_W }); cols.push({ width: 2 });
     ws.columns = cols;
     ws.mergeCells(1, 2, 1, 9);
@@ -142,8 +145,11 @@
         (function (ov, st) {
           jobs.push(ctx.overview(st).then(function (img) {
             if (!img) { ov.getCell('B9').value = t('xl.noOverview'); return; }
+            // keep the whole sheet within one page even where fit-to-page is ignored (Google Sheets):
+            // the map is at most OV_MAX_H px tall and is centred when that makes it narrower
             var id = wb.addImage({ base64: img.b64, extension: 'png' }), W = stripW, H = W * img.h / img.w;
-            ov.addImage(id, { tl: { col: 1, row: 8.2 }, ext: { width: W, height: H }, editAs: 'oneCell' });
+            if (H > OV_MAX_H) { W = W * OV_MAX_H / H; H = OV_MAX_H; }
+            ov.addImage(id, { tl: { col: 1 + (stripW - W) / 2 / 79, row: 8.2 }, ext: { width: W, height: H }, editAs: 'oneCell' });
           }));
         })(ov, st);
       }
@@ -167,7 +173,7 @@
         views: [{ state: 'frozen', ySplit: 7, showGridLines: false }]
       });
       ws.pageSetup.printTitlesRow = '2:7';
-      ws.headerFooter.oddFooter = '&C&"Tahoma"&9' + (ctx.project.name || '') + '  ' + st.name + '   &P / &N';
+      ws.headerFooter.oddFooter = '&C&"Tahoma"&9' + (ctx.project.name || '') + '  ' + st.name + pageNo(cfg);
       ws.columns = [
         // B is only a spacer now: the box number sits inside the direction box (WRC), so E gets the room
         { width: 1.5 }, { width: 1.5 }, { width: 13.6 }, { width: 11 }, { width: DIR_W },
