@@ -7,7 +7,7 @@
   var THIN = { style: 'thin', color: { argb: 'FF000000' } };
   var BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
   var ROWS_PER_PAGE = 5;      // matches the printed form and the WRC roadbook
-  var DATA_ROW_H = 134;       // points: 5 boxes a page with room to spare, so Google Sheets and printers that ignore
+  var DATA_ROW_H = 126;       // points: 5 boxes a page with room to spare, so Google Sheets and printers that ignore
                               // the manual page breaks still put 5 (not 4) boxes on each A5 / A4 page
   var ROW_PX = DATA_ROW_H * 4 / 3;
   var DIR_W = 27.4, DIR_PX = Math.floor(DIR_W * 7 + 5); // direction column (E) in characters and in pixels
