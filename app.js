@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.10.3';
+  var APP_VER = '2.11.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -29,7 +29,7 @@
     lang: null, night: 'off', navDec: 2, alerts: [300, 100, 50], sound: true, vib: true, map: true, rec: true,
     offRoute: 40, navAcc: 50, recAcc: 30, markFx: true, layer: 'osm', drawSnap: true,
     clockOffset: 0, tsdFmt: 's', partial: 'point', hold: true, backup: true,
-    paper: 'A5', coordFmt: 'ddm', xlPhotos: true, refMark: true, lineW: '4.5', xlLang: 'both', xlPageNo: 'off', xlFont: 'large', curve: 'sharp', navApp: 'gmaps',
+    paper: 'A5', coordFmt: 'ddm', xlPhotos: true, refMark: true, lineW: '4.5', xlLang: 'both', xlPageNo: 'off', xlFont: 'large', splitM: 200, curve: 'sharp', navApp: 'gmaps',
     theme: 'royal'
   };
   var CFG = (function () {
@@ -168,6 +168,15 @@
   }
   var S = { mode: 'org', stageId: null, sel: null, addMode: false, suggest: [], sat: false, ctrlOnly: false, draw: null };
   var P = load() || newProject();
+  // v2.11: preset wording เฉียงซ้าย / เฉียงขวา became เบี่ยงซ้าย / เบี่ยงขวา; old points are converted when a project opens
+  function fixWords(pr) {
+    var n = 0;
+    (pr.stages || []).forEach(function (st) { (st.points || []).forEach(function (p) {
+      if (p.th && /เฉียง(?=ซ้าย|ขวา)/.test(p.th)) { p.th = p.th.replace(/เฉียง(?=ซ้าย|ขวา)/g, 'เบี่ยง'); n++; }
+    }); });
+    return n;
+  }
+  if (fixWords(P)) { try { store.setItem(KEY, JSON.stringify(P)); } catch (e) {} }
   // reopen on the stage that was in use last time (falls back to the first one)
   S.stageId = (function () {
     var last = null; try { last = store.getItem('rb.lastStage'); } catch (e) {}
@@ -2123,7 +2132,7 @@
       Promise.all(ids.map(function (id) { return RBP.fromB64(id, pd[id].b64, { w: pd[id].w, h: pd[id].h, t: Date.now() }).catch(function () {}); }))
         .then(function () { phBusy--; apply2(); });
     };
-    var apply2 = function () { P = o; S.stageId = P.stages[0] ? P.stages[0].id : null; save(); META.dirtySince = null; saveMeta(); renderAll(); fitStage(); toast(t('toast.opened', { name: P.name || fname })); };
+    var apply2 = function () { fixWords(o); P = o; S.stageId = P.stages[0] ? P.stages[0].id : null; save(); META.dirtySince = null; saveMeta(); renderAll(); fitStage(); toast(t('toast.opened', { name: P.name || fname })); };
     if (!P.stages.length) return apply();
     ask({ title: t('confirm.replaceTitle'), body: t('confirm.replace', { name: o.name || fname, cur: P.name, n: P.stages.length }), ok: t('confirm.replaceOk'), danger: true }).then(function (ok) { if (ok) apply(); });
   }
@@ -2461,23 +2470,39 @@
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     });
   }
-  // whole Excel direction box: tulip in the middle, box number in a small square bottom-left (WRC); transparent so the SS tint shows
-  function boxPng(p, no, w, h) {
-    return new Promise(function (resolve) {
-      var k = 2, cv = document.createElement('canvas'); cv.width = w * k; cv.height = h * k;
-      var g = cv.getContext('2d'), sz = Math.min(w - 8, h - 12, 190), img = new Image();
-      var fin = function () {
-        var bs = 30, x = 6, y = h - bs - 6;
-        g.fillStyle = '#fff'; g.fillRect(x * k, y * k, bs * k, bs * k);
-        g.strokeStyle = '#000'; g.lineWidth = 2 * k; g.strokeRect(x * k, y * k, bs * k, bs * k);
-        g.fillStyle = '#000'; g.font = 'bold ' + (String(no).length > 2 ? 15 : 19) * k + 'px Tahoma, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(String(no), (x + bs / 2) * k, (y + bs / 2 + 1) * k);
-        resolve({ b64: cv.toDataURL('image/png').split(',')[1], w: w, h: h });
-      };
-      img.onload = function () { g.drawImage(img, (w - sz) / 2 * k, (h - sz) / 2 * k - 6 * k, sz * k, sz * k); fin(); };
-      img.onerror = fin;
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(RB.tulipOf(p, { size: 300, ink: '#000' }));
+  // whole Excel / PDF direction box: tulip in the middle, box number in a small square bottom-left (WRC); transparent so the SS tint shows
+  // p2: second instruction of a split box — a diagonal line, the first tulip top-left, the second bottom-right
+  function svgImg(svg) {
+    return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+  }
+  function drawBox(g, p, no, w, h, p2, k) {
+    k = k || 1;
+    return Promise.all([svgImg(RB.tulipOf(p, { size: 300, ink: '#000' })), p2 ? svgImg(RB.tulipOf(p2, { size: 300, ink: '#000' })) : null]).then(function (im) {
+      if (!p2) {
+        var sz = Math.min(w - 8, h - 12, 190);
+        if (im[0]) g.drawImage(im[0], (w - sz) / 2 * k, (h - sz) / 2 * k - 6 * k, sz * k, sz * k);
+      } else {
+        g.strokeStyle = '#000'; g.lineWidth = 1.6 * k; g.beginPath(); g.moveTo(0, h * k); g.lineTo(w * k, 0); g.stroke();
+        var s2 = Math.min(w * 0.52, h * 0.6);
+        if (im[0]) g.drawImage(im[0], (w * 0.3 - s2 / 2) * k, (h * 0.31 - s2 / 2) * k, s2 * k, s2 * k);
+        if (im[1]) g.drawImage(im[1], (w * 0.7 - s2 / 2) * k, (h * 0.69 - s2 / 2) * k, s2 * k, s2 * k);
+      }
+      var bs = 30, x = 6, y = h - bs - 6;
+      g.fillStyle = '#fff'; g.fillRect(x * k, y * k, bs * k, bs * k);
+      g.strokeStyle = '#000'; g.lineWidth = 2 * k; g.strokeRect(x * k, y * k, bs * k, bs * k);
+      g.fillStyle = '#000'; g.font = 'bold ' + (String(no).length > 2 ? 15 : 19) * k + 'px Tahoma, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(String(no), (x + bs / 2) * k, (y + bs / 2 + 1) * k);
     });
+  }
+  function boxPng(p, no, w, h, p2) {
+    var k = 2, cv = document.createElement('canvas'); cv.width = w * k; cv.height = h * k;
+    return drawBox(cv.getContext('2d'), p, no, w, h, p2, k).then(function () { return { b64: cv.toDataURL('image/png').split(',')[1], w: w, h: h }; });
+  }
+  // the diagonal of a split box across a number column (Excel)
+  function diagPng(w, h) {
+    var k = 2, cv = document.createElement('canvas'); cv.width = w * k; cv.height = h * k;
+    var g = cv.getContext('2d'); g.strokeStyle = '#000'; g.lineWidth = 1.6 * k; g.beginPath(); g.moveTo(0, h * k); g.lineTo(w * k, 0); g.stroke();
+    return Promise.resolve({ b64: cv.toDataURL('image/png').split(',')[1], w: w, h: h });
   }
   // small lines of bold text as a transparent picture (Excel "Next" note under Partial)
   function textPng(lines, w) {
@@ -2535,24 +2560,26 @@
     });
     return out;
   }
-  function exportXlsx(force) {
+  function exportXlsx(force) { return exportBook('xlsx', force); }
+  function exportBook(fmt, force) {
     if (!P.stages.length) return toast(t('err.noStage'));
     if (force !== true && force !== 'checked') {
       var probs = dataChecks();
       if (probs.length) return ask({ title: t('chk.title', { n: probs.length }), body: probs.slice(0, 10).join('\n') + (probs.length > 10 ? '\n…' : '') + '\n\n' + t('chk.body'), ok: t('xl.dupGo'), cancel: t('xl.dupFix') })
-        .then(function (ok) { if (ok) return exportXlsx('checked'); });
+        .then(function (ok) { if (ok) return exportBook(fmt, 'checked'); });
     }
     var dups = force === true ? [] : findDups();
     if (dups.length) {
       var list = dups.slice(0, 8).map(function (x) { return x.st.name + '  #' + x.no + '  (' + x.m + ' m)'; }).join('\n') + (dups.length > 8 ? '\n…' : '');
       return ask({ title: t('xl.dupTitle', { n: dups.length }), body: t('xl.dupBody', { list: list, m: DUP_M }), ok: t('xl.dupGo'), cancel: t('xl.dupFix') }).then(function (ok) {
-        if (ok) return exportXlsx(true);
+        if (ok) return exportBook(fmt, true);
         var x = dups[0]; selectStage(x.st.id, false); S.sel = x.p.id;
         document.querySelector('.tabs [data-tab=rb]').click();
         map.setView([x.p.lat, x.p.lon], Math.max(map.getZoom(), 17)); renderRB(); drawPins();
         var row = document.querySelector('.rb-row.sel'); if (row) row.scrollIntoView({ block: 'center' });
       });
     }
+    if (fmt === 'pdf') return exportPdf();
     var btn = $('bXlsx'); btn.disabled = true; toast(t('xl.building'), 8000);
     loadScript('vendor/exceljs/exceljs.min.js').then(function () {
       var stages = exportList().map(function (st) { return Object.assign({}, st, { _len: lenOf(st) }); });
@@ -2560,7 +2587,7 @@
       return Promise.all(e.logos.map(function (src) { return imgSize(src).then(function (sz) { return { b64: src.split(',')[1], w: sz.w, h: sz.h }; }); }))
         .then(function (logos) {
           return RBX.build(window.ExcelJS, {
-            project: P, stages: stages, cfg: CFG, t: t, lang: LANG, tulipPng: tulipPng, boxPng: boxPng, textPng: textPng, isControl: RB.isControl, symbolsPng: symbolsPng,
+            project: P, stages: stages, cfg: CFG, t: t, lang: LANG, tulipPng: tulipPng, boxPng: boxPng, diagPng: diagPng, textPng: textPng, isControl: RB.isControl, symbolsPng: symbolsPng,
             photo: CFG.xlPhotos === false ? null : function (id) { return RBP.b64(id).catch(function () { return null; }); },
             instr: function (p) { return instrText(p); },
             ssRange: ssRange,
@@ -2595,6 +2622,29 @@
       .then(function () { btn.disabled = false; });
   }
   $('bXlsx').onclick = function () { exportXlsx(); };
+  // the same book as a PDF (A5 / A4 from the paper setting), drawn by the app: no Google Sheets step
+  function exportPdf() {
+    var btn = $('bPdf'); btn.disabled = true; toast(t('pdf.building'), 60000);
+    var stages = exportList().map(function (st) { return Object.assign({}, st, { _len: lenOf(st) }); }), missing = 0;
+    var legs = stages.filter(function (st) { return st.track && st.track.length > 1; });
+    var mark = function (cv) { if (cv && cv.missingTiles) missing++; return cv; };
+    return RBPDF.build({
+      project: P, stages: stages, cfg: CFG, t: t, isControl: RB.isControl, ssRange: ssRange, drawBox: drawBox,
+      book: curBook() ? curBook().name : '',
+      instr: function (p) { return instrText(p); },
+      photo: CFG.xlPhotos === false ? null : function (id) { return RBP.b64(id).catch(function () { return null; }); },
+      eventCanvas: legs.length ? function () { return eventPage(legs).then(mark); } : null,
+      overviewCanvas: function (st) { return overviewPage(st).then(mark); },
+      progress: function (n) { toast(t('pdf.page', { n: n }), 60000); }
+    }).then(function (blob) {
+      var d = new Date(), day = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      toast(t('pdf.done'), 3500);
+      if (missing) setTimeout(function () { toast(t('ov.partial'), 6000); }, 3600);
+      return saveBlob(fileBase() + '_roadbook_' + day + '.pdf', blob);
+    }).catch(function (e) { toast(t('pdf.fail') + (e && e.message ? ' (' + e.message + ')' : ''), 6000); })
+      .then(function () { btn.disabled = false; });
+  }
+  $('bPdf').onclick = function () { exportBook('pdf'); };
   $('bGpxOut').onclick = function () {
     if (!P.stages.length) return toast(t('err.noStage'));
     sortStagesAsk(true).then(function (list) {
@@ -3250,6 +3300,7 @@
         rowH(t('set.xlLang'), segH('xlLang', [['both', t('xlLang.both')], ['th', 'ไทย'], ['en', 'English']])) +
         rowH(t('set.xlFont'), segH('xlFont', [['normal', t('xlFont.normal')], ['large', t('xlFont.large')], ['xl', t('xlFont.xl')]])) +
         rowH(t('set.xlPageNo'), segH('xlPageNo', [['off', t('xlPageNo.off')], ['on', t('xlPageNo.on')]])) +
+        rowH(t('set.splitM'), segH('splitM', [['0', t('splitM.off')], ['100', '≤ 100 m'], ['200', '≤ 200 m']])) +
         chkH('refMark', t('set.refMark')) + chkH('xlPhotos', t('set.xlPhotos')),
         '<button type="button" id="sSaveDrive">' + t('set.saveDrive') + '</button>',
         t('set.docsNote')) +

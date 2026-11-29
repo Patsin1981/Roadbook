@@ -192,11 +192,11 @@
   var PRESETS = [
     { a: -135, th: 'เลี้ยวซ้ายหักศอก', en: 'Sharp left' },
     { a: -90, th: 'เลี้ยวซ้าย', en: 'Turn left' },
-    { a: -45, th: 'เฉียงซ้าย', en: 'Bear left' },
+    { a: -45, th: 'เบี่ยงซ้าย', en: 'Bear left' },
     { a: -20, th: 'ชิดซ้าย', en: 'Keep left' },
     { a: 0, th: 'ตรงไป', en: 'Straight on' },
     { a: 20, th: 'ชิดขวา', en: 'Keep right' },
-    { a: 45, th: 'เฉียงขวา', en: 'Bear right' },
+    { a: 45, th: 'เบี่ยงขวา', en: 'Bear right' },
     { a: 90, th: 'เลี้ยวขวา', en: 'Turn right' },
     { a: 135, th: 'เลี้ยวขวาหักศอก', en: 'Sharp right' },
     { a: 180, th: 'กลับรถ', en: 'U-turn' }
