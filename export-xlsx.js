@@ -119,6 +119,24 @@
     var jobs = [];
 
     var ev = ctx.event || { logos: [] };
+    // first page of the book: the whole-event overview (one picture shaped like the page)
+    if (ctx.eventOverview) {
+      var eo = wb.addWorksheet(sheetName('Overview', used), {
+        pageSetup: {
+          paperSize: cfg.paper === 'A4' ? 9 : 11, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true,
+          margins: { left: 0.3, right: 0.3, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }
+        },
+        views: [{ showGridLines: false }]
+      });
+      eo.headerFooter.oddFooter = footer(ctx);
+      eo.columns = [{ width: 2 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 2 }];
+      jobs.push(ctx.eventOverview().then(function (img) {
+        if (!img) { eo.getCell('B2').value = 'Overview'; eo.getCell('B3').value = t('xl.noOverview'); return; }
+        var W = 7 * 11 * 7.2, H = W * img.h / img.w, id = wb.addImage({ base64: img.b64, extension: img.ext || 'png' });
+        eo.addImage(id, { tl: { col: 1, row: 0 }, ext: { width: W, height: H }, editAs: 'oneCell' });
+        var c = eo.getCell(Math.ceil(H / 20) + 1, 8); c.value = ' '; c.font = { name: FONT, size: 8, color: { argb: 'FFFFFFFF' } };
+      }));
+    }
     ctx.stages.forEach(function (st) {
       var kind = st.kind || 'ss';
       if (kind === 'service' || kind === 'pf') return; // zones have no roadbook page of their own (WRC)

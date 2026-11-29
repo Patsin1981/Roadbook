@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.10.0';
+  var APP_VER = '2.10.1';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -2278,26 +2278,8 @@
   // 13 colours that stay apart from each other on satellite and on a road map (style 'color' / 'both')
   var LEG_COLORS = ['#E6194B', '#3CB44B', '#FFB000', '#4363D8', '#F58231', '#911EB4', '#00B5C8', '#F032E6', '#7FBF00', '#C2185B', '#008080', '#9A6324', '#1A1A80'];
   function gpxPlaces() { return (P.places || []).map(function (pl) { return { lat: pl.lat, lon: pl.lon, name: placeTitle(pl), desc: pl.note || '', color: placeIcon(pl.icon)[2] }; }); }
-  function exportEventOverview(layerIn, styleIn) {
-    var legs = (curBook() ? bookStages(curBook()) : driveOrder(P.stages)).filter(function (st) { return st.track.length > 1; });
-    if (!legs.length) return toast(t('err.noStage'));
-    var pick = layerIn ? Promise.resolve(layerIn) : ask({ title: t('evo.title'), body: t('evo.body'), choices: [
-      { v: 'sat', label: t('evo.sat'), note: t('evo.satNote'), primary: true }, { v: 'osm', label: t('evo.osm'), note: t('evo.osmNote') }] });
-    return pick.then(function (layer) {
-      if (!layer) return;
-      var style = styleIn || CFG.evoStyle || 'num';
-      var colorOf = function (st, i) { return style === 'num' ? stageColor(st) : LEG_COLORS[i % LEG_COLORS.length]; };
-      var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      var LONG = ios ? 4000 : 6000, PAD = 140, all = [].concat.apply([], legs.map(function (st) { return st.track; }))
-        .concat((P.places || []).map(function (pl) { return [pl.lat, pl.lon]; })); // places widen the frame
-      var n = -90, so = 90, e = -180, w = 180;
-      all.forEach(function (p) { n = Math.max(n, p[0]); so = Math.min(so, p[0]); e = Math.max(e, p[1]); w = Math.min(w, p[1]); });
-      // the sharpest map zoom whose tiles, drawn at 50–100 % size, make the long side about LONG
-      var maxZ = layer === 'sat' ? 17 : 18, z = maxZ, a, b, span, fit = 1;
-      for (; z > 4; z--) { a = RBO.project(n, w, z); b = RBO.project(so, e, z); span = Math.max(b.x - a.x, b.y - a.y); if (span * 0.5 <= LONG - 2 * PAD) break; }
-      fit = Math.min(1, (LONG - 2 * PAD) / Math.max(span, 1));
-      var Wm = Math.round(Math.max((b.x - a.x) * fit + 2 * PAD, LONG * 0.55)), Hm = Math.round(Math.max((b.y - a.y) * fit + 2 * PAD, LONG * 0.55));
-      var K = Math.max(Wm, Hm) / 2600; // text and lines grow with the picture so they read the same when zoomed
+  // lines (WRC colours or one colour per leg), running-number badges and control / SS-name / place labels for every leg
+  function evoParts(legs, style, colorOf) {
       var lines = [];
       legs.forEach(function (st, i) {
         var pcs = style === 'num' ? legPieces(st) : [{ track: st.track, color: colorOf(st, i), ss: kindOf(st) === 'ss' }];
@@ -2323,6 +2305,77 @@
         if (kindOf(st) === 'ss' && st.name) labels.push({ lat: st.track[0][0], lon: st.track[0][1], title: st.name, kind: 'NAME', fill: stageColor(st), ink: '#fff' });
       });
       labels = labels.concat(placeLabels(null));
+    return { lines: lines, badges: badges, labels: labels };
+  }
+  // The whole-event overview as one book page (first page of the Excel book): shaped like the printable
+  // area of an A5 / A4 page, title + every leg with its length on top, the map fills the rest.
+  function eventPage(legs) {
+    var layer = S.sat ? 'sat' : 'osm', style = CFG.evoStyle || 'num';
+    var colorOf = function (st, i) { return style === 'num' ? stageColor(st) : LEG_COLORS[i % LEG_COLORS.length]; };
+    var W = 1600, H = Math.round(W * 1.38), K = 1.15, font = '"Barlow Condensed", Tahoma, sans-serif';
+    var fs = 30, lh = Math.round(fs * 1.3), ev0 = ev(), bk = curBook();
+    var mg = document.createElement('canvas').getContext('2d');
+    var fontReady = document.fonts && document.fonts.load ? document.fonts.load('bold 26px "Barlow Condensed"').catch(function () {}) : Promise.resolve();
+    return fontReady.then(function () {
+      mg.font = '600 ' + fs + 'px ' + font;
+      var entry = function (st, i) { return pad2(i + 1) + '  ' + st.name + '  ' + (lenOf(st) * fac(st) / 1000).toFixed(2) + ' km'; };
+      var widest = Math.max.apply(null, legs.map(function (st, i) { return mg.measureText(entry(st, i)).width; }));
+      var colW = Math.round(widest + fs * 2.4), cols = Math.max(1, Math.min(2, Math.floor((W - 2 * fs) / colW)));
+      colW = Math.floor((W - 2 * fs) / cols);
+      var rows = Math.ceil(legs.length / cols), top = 104, head = top + 46 + rows * lh + 16;
+      var parts = evoParts(legs, style, colorOf);
+      var logos = Promise.all(ev0.logos.map(function (src) { return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = src; }); }));
+      var mid = parts.lines[0].track[Math.floor(parts.lines[0].track.length / 2)], sh = layer === 'sat' && mid ? offsetAt(mid[0], mid[1]) : null;
+      var opts = { lines: parts.lines, labels: parts.labels, badges: parts.badges, layer: layer, w: W, h: H - head, pad: 90, k: K, shift: sh ? { e: sh.e, n: sh.n } : null };
+      var render = RBO.render(opts).then(function (map) {
+        try { map.getContext('2d').getImageData(0, 0, 1, 1); return map; } catch (x) { opts.noTiles = true; return RBO.render(opts); }
+      });
+      return Promise.all([render, logos]).then(function (r) {
+        var map = r[0], ls = r[1].filter(Boolean);
+        var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var g = cv.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+        var x = 24; ls.forEach(function (im) { var hh = 80, ww = im.width * hh / im.height; g.drawImage(im, x, 14, ww, hh); x += ww + 16; });
+        var tx = ls.length ? x + 10 : 24;
+        g.fillStyle = '#000'; g.textBaseline = 'top'; g.textAlign = 'left';
+        g.font = 'bold 40px ' + font; g.fillText((ev0.title || P.name || 'Rally') + (bk && (ev0.title || '').indexOf(bk.name) < 0 ? '   ' + bk.name : ''), tx, 14);
+        g.font = '600 26px ' + font; g.fillText([ev0.date, ev0.place].filter(Boolean).join('   '), tx, 62);
+        var total = legs.reduce(function (sum, st) { return sum + lenOf(st) * fac(st); }, 0), ssKm = legs.filter(function (st) { return kindOf(st) === 'ss'; }).reduce(function (sum, st) { return sum + lenOf(st) * fac(st); }, 0);
+        g.font = 'bold 38px ' + font; g.fillText('Overview   ' + t('evo.total', { km: (total / 1000).toFixed(1), ss: (ssKm / 1000).toFixed(1) }), 24, top);
+        legs.forEach(function (st, i) {
+          var c = Math.floor(i / rows), rr = i % rows, x0 = fs + c * colW, y = top + 46 + rr * lh; // down the first column, then the second
+          g.fillStyle = colorOf(st, i); g.fillRect(x0, y + lh * 0.3, fs * 1.1, Math.max(4, fs * (style === 'num' ? 0.28 : 0.45)));
+          g.fillStyle = '#000'; g.font = '600 ' + fs + 'px ' + font;
+          var txt = pad2(i + 1) + '  ' + st.name, km = '  ' + (lenOf(st) * fac(st) / 1000).toFixed(2) + ' km', maxW = colW - fs * 1.8;
+          while (g.measureText(txt + km).width > maxW && txt.length > 6) txt = txt.slice(0, -2) + '…';
+          g.fillText(txt + km, x0 + fs * 1.5, y);
+        });
+        g.drawImage(map, 0, head);
+        cv.missingTiles = map.missingTiles; cv.sat = layer === 'sat';
+        return cv;
+      });
+    });
+  }
+  function exportEventOverview(layerIn, styleIn) {
+    var legs = (curBook() ? bookStages(curBook()) : driveOrder(P.stages)).filter(function (st) { return st.track.length > 1; });
+    if (!legs.length) return toast(t('err.noStage'));
+    var pick = layerIn ? Promise.resolve(layerIn) : ask({ title: t('evo.title'), body: t('evo.body'), choices: [
+      { v: 'sat', label: t('evo.sat'), note: t('evo.satNote'), primary: true }, { v: 'osm', label: t('evo.osm'), note: t('evo.osmNote') }] });
+    return pick.then(function (layer) {
+      if (!layer) return;
+      var style = styleIn || CFG.evoStyle || 'num';
+      var colorOf = function (st, i) { return style === 'num' ? stageColor(st) : LEG_COLORS[i % LEG_COLORS.length]; };
+      var ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var LONG = ios ? 4000 : 6000, PAD = 140, all = [].concat.apply([], legs.map(function (st) { return st.track; }))
+        .concat((P.places || []).map(function (pl) { return [pl.lat, pl.lon]; })); // places widen the frame
+      var n = -90, so = 90, e = -180, w = 180;
+      all.forEach(function (p) { n = Math.max(n, p[0]); so = Math.min(so, p[0]); e = Math.max(e, p[1]); w = Math.min(w, p[1]); });
+      // the sharpest map zoom whose tiles, drawn at 50–100 % size, make the long side about LONG
+      var maxZ = layer === 'sat' ? 17 : 18, z = maxZ, a, b, span, fit = 1;
+      for (; z > 4; z--) { a = RBO.project(n, w, z); b = RBO.project(so, e, z); span = Math.max(b.x - a.x, b.y - a.y); if (span * 0.5 <= LONG - 2 * PAD) break; }
+      fit = Math.min(1, (LONG - 2 * PAD) / Math.max(span, 1));
+      var Wm = Math.round(Math.max((b.x - a.x) * fit + 2 * PAD, LONG * 0.55)), Hm = Math.round(Math.max((b.y - a.y) * fit + 2 * PAD, LONG * 0.55));
+      var K = Math.max(Wm, Hm) / 2600; // text and lines grow with the picture so they read the same when zoomed
+      var parts = evoParts(legs, style, colorOf), lines = parts.lines, badges = parts.badges, labels = parts.labels;
       var mid = all[Math.floor(all.length / 2)], sh = layer === 'sat' ? offsetAt(mid[0], mid[1]) : null;
       toast(t('evo.loading', { p: 0 }), 600000);
       var opts = { lines: lines, labels: labels, badges: badges, layer: layer, w: Wm, h: Hm, pad: PAD, k: K, zoom: z, fit: fit, shift: sh ? { e: sh.e, n: sh.n } : null,
@@ -2464,6 +2517,15 @@
             photo: CFG.xlPhotos === false ? null : function (id) { return RBP.b64(id).catch(function () { return null; }); },
             instr: function (p) { return instrText(p); },
             ssRange: ssRange,
+            // whole-event overview as the first page of the book (legs in this book, in driving order)
+            eventOverview: function () {
+              var legs = stages.filter(function (st) { return st.track && st.track.length > 1; });
+              if (!legs.length) return Promise.resolve(null);
+              return eventPage(legs).then(function (cv) {
+                if (cv.missingTiles) missing++;
+                return { b64: cv.sat ? cv.toDataURL('image/jpeg', 0.88).split(',')[1] : canvasB64(cv), ext: cv.sat ? 'jpeg' : 'png', w: cv.width, h: cv.height };
+              }).catch(function () { return null; });
+            },
             book: curBook() ? curBook().name : '',
             event: { title: e.title, date: e.date, place: e.place, logos: logos },
             overview: function (st) {
