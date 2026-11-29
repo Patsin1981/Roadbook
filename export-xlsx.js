@@ -12,9 +12,10 @@
   var ROW_PX = DATA_ROW_H * 4 / 3;
   var DIR_W = 27.4, DIR_PX = Math.floor(DIR_W * 7 + 5); // direction column (E) in characters and in pixels
   var FIRST = 8;
+  var TOT_W = 15.5, INFO_G = 16.8; // Total column widened for the bigger numbers, taken from the information box (page width unchanged)
   var OV_MAX_H = 430;         // overview map height in px: header + map fit one page even when Google Sheets prints it unscaled
   // instruction text sizes (pt) for the "font size in the Excel book" setting
-  var XL_FONT = { normal: { th: 16, en: 13 }, large: { th: 20, en: 16 }, xl: { th: 24, en: 18 } };              // first data row
+  var XL_FONT = { normal: { th: 16, en: 13, tot: 20, num: 16 }, large: { th: 20, en: 16, tot: 26, num: 20 }, xl: { th: 24, en: 18, tot: 28, num: 22 } };              // first data row
 
   // page numbers are off by default: the printed book has other pages too and is numbered when it is put together
   function pageNo(cfg) { return cfg.xlPageNo === 'on' ? '   &P' : ''; }
@@ -178,8 +179,8 @@
       ws.headerFooter.oddFooter = '&C&"Tahoma"&9' + (ctx.project.name || '') + '  ' + st.name + pageNo(cfg);
       ws.columns = [
         // B is only a spacer now: the box number sits inside the direction box (WRC), so E gets the room
-        { width: 1.5 }, { width: 1.5 }, { width: 13.6 }, { width: 11 }, { width: DIR_W },
-        { width: 2.4 }, { width: 18.7 }, { width: 9.2 }, { width: 9 }, { width: 11 }, { width: 13 }, { width: isSS ? 4.5 : 1 }
+        { width: 1.5 }, { width: 1.5 }, { width: TOT_W }, { width: 11 }, { width: DIR_W },
+        { width: 2.4 }, { width: INFO_G }, { width: 9.2 }, { width: 9 }, { width: 11 }, { width: 13 }, { width: isSS ? 4.5 : 1 }
       ];
       // ---- header block (rows 2-4) ----
       var ctrls = ps.filter(ctx.isControl);
@@ -241,9 +242,11 @@
         cPart.value = +part.toFixed(3);
         cTotal.value = i ? { formula: 'C' + (r - 1) + '+D' + r, result: +km.toFixed(3) } : { formula: 'D' + r, result: +part.toFixed(3) };
         cReg.value = r === last ? 0 : { formula: 'K' + (r + 1) + '+D' + (r + 1), result: +((ps[ps.length - 1].d - p.d) * f / 1000).toFixed(3) };
-        cellStyle(cTotal, { size: 20, bold: true, fmt: fmt });
-        cellStyle(cPart, { size: 16, fmt: fmt });
-        cellStyle(cReg, { size: 16, fmt: fmt });
+        // number sizes follow the "font size in the Excel book" setting, like the instruction
+        var nf = XL_FONT[cfg.xlFont] || XL_FONT.large;
+        cellStyle(cTotal, { size: nf.tot, bold: true, fmt: fmt });
+        cellStyle(cPart, { size: nf.num, fmt: fmt });
+        cellStyle(cReg, { size: nf.num, fmt: fmt });
         // last box of a printed page: "Next" distance under Partial (WRC); drawn as a picture so Partial stays a number for the formulas
         var pageEnd = (i + 1) % ROWS_PER_PAGE === 0 && i < ps.length - 1;
         if (pageEnd) {
@@ -308,7 +311,7 @@
           jobs.push(ctx.symbolsPng(p).then(function (im) {
             if (!im) return;
             // symbols sit along the bottom of the information box, like the WRC book
-            var hh = 46, ww = im.w * hh / im.h, boxW = 2.4 * 7 + 18.7 * 7 + 9.2 * 7 + 9 * 7 + 11 * 7;
+            var hh = 46, ww = im.w * hh / im.h, boxW = 2.4 * 7 + INFO_G * 7 + 9.2 * 7 + 9 * 7 + 11 * 7;
             if (ww > boxW - 12) { hh = hh * (boxW - 12) / ww; ww = boxW - 12; }
             var id = wb.addImage({ base64: im.b64, extension: 'png' });
             ws.addImage(id, { tl: { nativeCol: 5, nativeColOff: 4 * 9525, nativeRow: r - 1, nativeRowOff: Math.round((ROW_PX - hh - 8) * 9525) }, ext: { width: ww, height: hh }, editAs: 'oneCell' });
