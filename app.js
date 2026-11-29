@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.9.8';
+  var APP_VER = '2.9.9';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -258,9 +258,10 @@
   // An SS leg that carries road sections too (an SS merged with its Free run): only START → FINISH is the
   // special stage; the road before the START and after the FINISH keeps the Free run colour.
   // Returns [{track, color, ss}] pieces in driving order.
-  function legPieces(st) {
-    var tr = st.track, col = stageColor(st);
-    if (kindOf(st) !== 'ss' || tr.length < 2) return [{ track: tr, color: col, ss: kindOf(st) === 'ss' }];
+  // where the special stage itself runs inside an SS leg (metres along the track): START .. first FINISH after it;
+  // the rest of a merged leg (road / Free run before or after) is not SS
+  function ssRange(st) {
+    if (kindOf(st) !== 'ss' || !st.track || st.track.length < 2) return null;
     var cum = cumOf(st), L0 = cum[cum.length - 1], ps = st.points || [];
     // the SS ends at the first FINISH after its START: a FINISH box, or any control whose code says FINISH / STOP
     // (a box set to another type by mistake, e.g. Regroup in with code "SS3, SS7 FINISH", still counts)
@@ -270,6 +271,12 @@
     var a = st0.length ? Math.min.apply(null, st0) : 0;
     var fin = ps.filter(function (p) { return isFin(p) && p.d > a + 30; }).map(function (p) { return p.d; });
     var b = fin.length ? Math.min.apply(null, fin) : L0;
+    return { a: a, b: b, L: L0 };
+  }
+  function legPieces(st) {
+    var tr = st.track, col = stageColor(st);
+    if (kindOf(st) !== 'ss' || tr.length < 2) return [{ track: tr, color: col, ss: kindOf(st) === 'ss' }];
+    var cum = cumOf(st), rg = ssRange(st), a = rg.a, b = rg.b, L0 = rg.L;
     if (b <= a) return [{ track: tr, color: col, ss: true }];
     var cut = function (from, to) {
       var out = [RB.pointAt(tr, cum, from)];
@@ -2456,6 +2463,7 @@
             project: P, stages: stages, cfg: CFG, t: t, lang: LANG, tulipPng: tulipPng, boxPng: boxPng, textPng: textPng, isControl: RB.isControl, symbolsPng: symbolsPng,
             photo: CFG.xlPhotos === false ? null : function (id) { return RBP.b64(id).catch(function () { return null; }); },
             instr: function (p) { return instrText(p); },
+            ssRange: ssRange,
             event: { title: e.title, date: e.date, place: e.place, logos: logos },
             overview: function (st) {
               // the whole page as one picture (same as the PNG button); satellite pages as JPEG to keep the file small

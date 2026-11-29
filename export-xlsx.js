@@ -138,6 +138,9 @@
         })(ov, st);
       }
       var ps = st.points.slice().sort(function (a, b) { return a.d - b.d; });
+      // a merged leg (SS + Free run / road): only the special-stage part gets the SS tint and edge band
+      var ssR = isSS && ctx.ssRange ? ctx.ssRange(st) : null;
+      var inSS = function (p) { return isSS && (!ssR || ssR.b <= ssR.a || (p.d >= ssR.a - 1 && p.d <= ssR.b + 1)); };
       // photos marked "in book": controls get their own page before the roadbook, the rest go to a pictures page after it
       var ctrlPh = [], otherPh = [], seeNo = {};
       if (ctx.photo) ps.forEach(function (p, i) {
@@ -243,11 +246,11 @@
         }
         var dir = ws.getCell(r, 5);
         dir.border = BOX;
-        if (isSS) {
+        if (inSS(p)) {
           // WRC special-stage pages: tinted direction box (distance to the finish is already in Distance regress)
           dir.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCEFFA' } };
         }
-        if (isSS && (i % ROWS_PER_PAGE === 0)) {
+        if (isSS && (i % ROWS_PER_PAGE === 0) && ps.slice(i, i + ROWS_PER_PAGE).some(inSS)) {
           // "SS" band on the page edge so the stage is found quickly when flipping the book
           var r2 = Math.min(r + 1, last);
           if (r2 > r) ws.mergeCells(r, 12, r2, 12);
