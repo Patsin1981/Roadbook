@@ -7,13 +7,12 @@
   var THIN = { style: 'thin', color: { argb: 'FF000000' } };
   var BOX = { top: THIN, left: THIN, bottom: THIN, right: THIN };
   var ROWS_PER_PAGE = 5;      // matches the printed form and the WRC roadbook
-  var DATA_ROW_H = 122;       // points: 5 boxes a page with room to spare, so Google Sheets and printers that ignore
+  var DATA_ROW_H = 134;       // points: 5 boxes a page with room to spare, so Google Sheets and printers that ignore
                               // the manual page breaks still put 5 (not 4) boxes on each A5 / A4 page
   var ROW_PX = DATA_ROW_H * 4 / 3;
   var DIR_W = 27.4, DIR_PX = Math.floor(DIR_W * 7 + 5); // direction column (E) in characters and in pixels
   var FIRST = 8;
   var TOT_W = 15.5, INFO_G = 16.8; // Total column widened for the bigger numbers, taken from the information box (page width unchanged)
-  var OV_MAX_H = 430;         // overview map height in px: header + map fit one page even when Google Sheets prints it unscaled
   // instruction text sizes (pt) for the "font size in the Excel book" setting
   var XL_FONT = { normal: { th: 16, en: 13, tot: 20, num: 16 }, large: { th: 20, en: 16, tot: 26, num: 20 }, xl: { th: 24, en: 18, tot: 28, num: 22 } };              // first data row
 
@@ -124,35 +123,17 @@
           views: [{ showGridLines: false }]
         });
         ov.columns = [{ width: 2 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 2 }];
-        ov.getRow(1).height = 60; // logo strip
-        var tl = [['B2', ev.title, 15, true], ['B3', ev.date, 12, false], ['B4', ev.place, 12, false]];
-        tl.forEach(function (x) {
-          var r = +x[0].slice(1); ov.mergeCells('B' + r + ':H' + r); var c = ov.getCell(x[0]);
-          c.value = x[1] || ''; cellStyle(c, { size: x[2], bold: x[3], border: false });
-        });
-        ov.mergeCells('B6:H6');
-        var tc = ov.getCell('B6'); tc.value = 'Overview ' + st.name + '   ' + ((st._len || 0) * f / 1000).toFixed(cfg.navDec === 3 ? 3 : 2) + ' km'; cellStyle(tc, { size: 18, bold: true, border: false });
-        ov.mergeCells('B7:H7');
-        var sc = ov.getCell('B7');
-        sc.value = st.section ? 'Section ' + st.section : '';
-        cellStyle(sc, { size: 12, border: false });
-        // logos spread across the strip, keeping their proportions
-        var logos = ev.logos || [], stripW = 7 * 11 * 7.2, gapX = 12, hh = 64;
-        var widths = logos.map(function (l) { return hh * l.w / Math.max(1, l.h); }), totalW = widths.reduce(function (a, b) { return a + b; }, 0) + gapX * Math.max(0, logos.length - 1);
-        var k = totalW > stripW ? stripW / totalW : 1, x0 = (stripW - totalW * k) / 2;
-        logos.forEach(function (l, i) {
-          var id = wb.addImage({ base64: l.b64, extension: 'png' });
-          ov.addImage(id, { tl: { col: 1 + x0 / 79, row: 0.08 }, ext: { width: widths[i] * k, height: hh * k }, editAs: 'oneCell' });
-          x0 += (widths[i] + gapX) * k;
-        });
+        // the page is one picture (logos, titles and map drawn by the app), as wide as the page:
+        // its shape matches the printable area, so it fills one page with fit-to-width (Google Sheets) or fit-to-page (Excel)
+        var stripW = 7 * 11 * 7.2;
         (function (ov, st) {
           jobs.push(ctx.overview(st).then(function (img) {
-            if (!img) { ov.getCell('B9').value = t('xl.noOverview'); return; }
-            // keep the whole sheet within one page even where fit-to-page is ignored (Google Sheets):
-            // the map is at most OV_MAX_H px tall and is centred when that makes it narrower
-            var id = wb.addImage({ base64: img.b64, extension: 'png' }), W = stripW, H = W * img.h / img.w;
-            if (H > OV_MAX_H) { W = W * OV_MAX_H / H; H = OV_MAX_H; }
-            ov.addImage(id, { tl: { col: 1 + (stripW - W) / 2 / 79, row: 8.2 }, ext: { width: W, height: H }, editAs: 'oneCell' });
+            if (!img) { ov.getCell('B2').value = 'Overview ' + st.name; ov.getCell('B3').value = t('xl.noOverview'); return; }
+            var id = wb.addImage({ base64: img.b64, extension: img.ext || 'png' }), W = stripW, H = W * img.h / img.w;
+            ov.addImage(id, { tl: { col: 1, row: 0 }, ext: { width: W, height: H }, editAs: 'oneCell' });
+            // an (invisible) cell under the picture so every program prints the whole picture
+            var endRow = Math.ceil(H / 20) + 1, c = ov.getCell(endRow, 8);
+            c.value = ' '; c.font = { name: FONT, size: 8, color: { argb: 'FFFFFFFF' } };
           }));
         })(ov, st);
       }

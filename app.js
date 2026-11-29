@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.9.6';
+  var APP_VER = '2.9.7';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -2214,30 +2214,54 @@
   }
   function canvasB64(cv) { return cv.toDataURL('image/png').split(',')[1]; }
   function imgSize(src) { return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok({ w: im.width, h: im.height }); }; im.onerror = function () { ok({ w: 100, h: 100 }); }; im.src = src; }); }
+  // One overview page: logos + event + stage title on top, the map fills the rest.
+  // Shaped like the printable area of an A5 / A4 portrait page (1 : 1.38), so it prints full-page (PNG and Excel alike).
+  var OV_PAGE_W = 1200, OV_PAGE_H = Math.round(1200 * 1.38);
+  function overviewPage(st) {
+    var e = ev(), W = OV_PAGE_W, H = OV_PAGE_H, font = '"Barlow Condensed", Tahoma, sans-serif';
+    var title = 'Overview ' + st.name + '   ' + fmtKm(lenOf(st) * fac(st) / 1000, CFG.navDec) + ' km';
+    // the title shrinks to fit, then wraps to a second line (keeps "km" on the page)
+    var mg = document.createElement('canvas').getContext('2d'), fs = 40, lines = [title];
+    var fontReady = document.fonts && document.fonts.load ? document.fonts.load('bold 40px "Barlow Condensed"').catch(function () {}) : Promise.resolve();
+    return fontReady.then(function () {
+      var maxW = W - 48, fit = function (sz) { mg.font = 'bold ' + sz + 'px ' + font; return mg.measureText(title).width <= maxW; };
+      while (fs > 30 && !fit(fs)) fs -= 2;
+      if (!fit(fs)) {
+        fs = 36; mg.font = 'bold ' + fs + 'px ' + font;
+        var words = title.split(' '), cur = '', out = [];
+        words.forEach(function (w) { var tr = cur ? cur + ' ' + w : w; if (cur && mg.measureText(tr).width > maxW) { out.push(cur); cur = w; } else cur = tr; });
+        if (cur) out.push(cur); lines = out.slice(0, 2);
+      }
+      var head = 104 + lines.length * (fs + 8) + 14;
+      return Promise.all([renderOverview(st, W, H - head), Promise.all(e.logos.map(function (src) { return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = src; }); }))])
+        .then(function (r) {
+          var map = r[0], logos = r[1];
+          var cv = document.createElement('canvas'); cv.width = W; cv.height = H; var g = cv.getContext('2d');
+          g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+          var ls = logos.filter(Boolean), x = 20;
+          ls.forEach(function (im) { var hh = 80, ww = im.width * hh / im.height; g.drawImage(im, x, 14, ww, hh); x += ww + 16; });
+          var tx = ls.length ? x + 10 : 24;
+          g.fillStyle = '#000'; g.textBaseline = 'top'; g.textAlign = 'left';
+          g.font = '600 26px ' + font; g.fillText([e.title, e.date].filter(Boolean).join('   '), tx, 22);
+          if (e.place) g.fillText(e.place, tx, 56);
+          g.font = 'bold ' + fs + 'px ' + font;
+          lines.forEach(function (ln, i) { g.fillText(ln, 24, 104 + i * (fs + 8)); });
+          g.drawImage(map, 0, head);
+          cv.missingTiles = map.missingTiles; cv.sat = !!S.sat;
+          return cv;
+        });
+    });
+  }
   function exportOverviewPng() {
     var st = stage(); if (!st) return toast(t('err.noStage'));
     var bk = curBook(); if (bk) st = viewStage(st, bookMap(bk)); // names and codes as in this book
     toast(t('ov.building'), 8000);
-    var e = ev(), W = 1200, head = 170;
-    renderOverview(st, W, 1400).then(function (map) {
-      return Promise.all(e.logos.map(function (src) { return new Promise(function (ok) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = src; }); }))
-        .then(function (logos) {
-          var cv = document.createElement('canvas'); cv.width = W; cv.height = map.height + head; var g = cv.getContext('2d');
-          g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-          var ls = logos.filter(Boolean), x = 20;
-          ls.forEach(function (im) { var hh = 80, ww = im.width * hh / im.height; g.drawImage(im, x, 14, ww, hh); x += ww + 16; });
-          var tx = ls.length ? x + 10 : 24, font = '"Barlow Condensed", Tahoma, sans-serif';
-          g.fillStyle = '#000'; g.textBaseline = 'top'; g.textAlign = 'left';
-          g.font = 'bold 40px ' + font; g.fillText('Overview ' + st.name + '   ' + fmtKm(lenOf(st) * fac(st) / 1000, CFG.navDec) + ' km', 24, 104);
-          g.font = '600 26px ' + font; g.fillText([e.title, e.date].filter(Boolean).join('   '), tx, 22);
-          if (e.place) g.fillText(e.place, tx, 56);
-          g.drawImage(map, 0, head);
-          var d = new Date(), day = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
-          cv.toBlob(function (blob) {
-            if (map.missingTiles) toast(t('ov.partial'), 6000);
-            saveBlob(safeName(st.name) + '_overview_' + day + '.png', blob);
-          }, 'image/png');
-        });
+    overviewPage(st).then(function (cv) {
+      var d = new Date(), day = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      cv.toBlob(function (blob) {
+        if (cv.missingTiles) toast(t('ov.partial'), 6000);
+        saveBlob(safeName(st.name) + '_overview_' + day + '.png', blob);
+      }, 'image/png');
     }).catch(function () { toast(t('ov.fail'), 5000); });
   }
 
@@ -2434,7 +2458,12 @@
             instr: function (p) { return instrText(p); },
             event: { title: e.title, date: e.date, place: e.place, logos: logos },
             overview: function (st) {
-              return renderOverview(st, 1080, 1300).then(function (cv) { if (cv.missingTiles) missing++; return { b64: canvasB64(cv), w: cv.width, h: cv.height }; })
+              // the whole page as one picture (same as the PNG button); satellite pages as JPEG to keep the file small
+              return overviewPage(st).then(function (cv) {
+                if (cv.missingTiles) missing++;
+                var jpg = cv.sat;
+                return { b64: jpg ? cv.toDataURL('image/jpeg', 0.88).split(',')[1] : canvasB64(cv), ext: jpg ? 'jpeg' : 'png', w: cv.width, h: cv.height, page: true };
+              })
                 .catch(function () { return null; });
             }
           });
