@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.10.1';
+  var APP_VER = '2.10.2';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -2301,11 +2301,30 @@
       });
       var labels = [];
       legs.forEach(function (st) {
-        pts(st).filter(RB.isControl).forEach(function (p) { labels.push({ lat: p.lat, lon: p.lon, title: p.code || p.type, kind: p.type }); });
-        if (kindOf(st) === 'ss' && st.name) labels.push({ lat: st.track[0][0], lon: st.track[0][1], title: st.name, kind: 'NAME', fill: stageColor(st), ink: '#fff' });
+        // short labels on the whole-event map (full names are in the list above it): "SS3, SS7", and a START / FINISH
+        // that does not say which SS gets the stage in front of it ("SS5, SS9 FINISH")
+        var ssn = kindOf(st) === 'ss' ? shortSS(st.name) : '';
+        var named = false; // the START label already says which SS: no second red tag at the same spot
+        pts(st).filter(RB.isControl).forEach(function (p) {
+          var tt = p.code || p.type;
+          if (ssn && /^(START|FINISH|STOP)\b/i.test(tt) && !/SS\s*\d/i.test(tt)) tt = ssn + ' ' + tt;
+          if (ssn && p.type === 'START') named = true;
+          labels.push({ lat: p.lat, lon: p.lon, title: tt, kind: p.type });
+        });
+        if (ssn && !named) labels.push({ lat: st.track[0][0], lon: st.track[0][1], title: ssn, kind: 'NAME', fill: stageColor(st), ink: '#fff' });
       });
-      labels = labels.concat(placeLabels(null));
+      // only the places that matter on the whole-event map (HQ, service, parc fermé, fuel, medical …), not landmarks
+      labels = labels.concat(placeLabels(null).filter(function (l, i) { return (P.places[i] || {}).icon !== 'other'; }));
     return { lines: lines, badges: badges, labels: labels };
+  }
+  function shortSS(name) {
+    var m = String(name || '').match(/SS\s*\d+/gi);
+    return m ? m.map(function (x) { return x.replace(/\s+/g, '').toUpperCase(); }).join(', ') : String(name || '');
+  }
+  // special-stage km only (START .. FINISH), not the Free run merged onto an SS leg
+  function ssKmOf(st) {
+    var r = ssRange(st); if (!r) return 0;
+    return (r.b > r.a ? r.b - r.a : r.L) * fac(st);
   }
   // The whole-event overview as one book page (first page of the Excel book): shaped like the printable
   // area of an A5 / A4 page, title + every leg with its length on top, the map fills the rest.
@@ -2339,7 +2358,7 @@
         g.fillStyle = '#000'; g.textBaseline = 'top'; g.textAlign = 'left';
         g.font = 'bold 40px ' + font; g.fillText((ev0.title || P.name || 'Rally') + (bk && (ev0.title || '').indexOf(bk.name) < 0 ? '   ' + bk.name : ''), tx, 14);
         g.font = '600 26px ' + font; g.fillText([ev0.date, ev0.place].filter(Boolean).join('   '), tx, 62);
-        var total = legs.reduce(function (sum, st) { return sum + lenOf(st) * fac(st); }, 0), ssKm = legs.filter(function (st) { return kindOf(st) === 'ss'; }).reduce(function (sum, st) { return sum + lenOf(st) * fac(st); }, 0);
+        var total = legs.reduce(function (sum, st) { return sum + lenOf(st) * fac(st); }, 0), ssKm = legs.reduce(function (sum, st) { return sum + ssKmOf(st); }, 0);
         g.font = 'bold 38px ' + font; g.fillText('Overview   ' + t('evo.total', { km: (total / 1000).toFixed(1), ss: (ssKm / 1000).toFixed(1) }), 24, top);
         legs.forEach(function (st, i) {
           var c = Math.floor(i / rows), rr = i % rows, x0 = fs + c * colW, y = top + 46 + rr * lh; // down the first column, then the second
@@ -2399,7 +2418,7 @@
         g.font = 'bold ' + Math.round(fs * 1.6) + 'px ' + font;
         g.fillText((ev0.title || P.name || 'Rally') + (curBook() ? '   ' + curBook().name : '') + '   Overview', fs, Math.round(fs * 0.6));
         g.font = '600 ' + fs + 'px ' + font;
-        var total = legs.reduce(function (sum, st) { return sum + lenOf(st) * fac(st); }, 0), ssKm = legs.filter(function (st) { return kindOf(st) === 'ss'; }).reduce(function (sum, st) { return sum + lenOf(st) * fac(st); }, 0);
+        var total = legs.reduce(function (sum, st) { return sum + lenOf(st) * fac(st); }, 0), ssKm = legs.reduce(function (sum, st) { return sum + ssKmOf(st); }, 0);
         g.fillText([ev0.date, ev0.place, t('evo.total', { km: (total / 1000).toFixed(1), ss: (ssKm / 1000).toFixed(1) })].filter(Boolean).join('    '), fs, Math.round(fs * 2.4));
         legs.forEach(function (st, i) {
           var c = i % cols, r = Math.floor(i / cols), x = fs + c * colW, y = Math.round(fs * 4) + r * lh;
@@ -2485,6 +2504,29 @@
       });
     })).then(function () { return { b64: cv.toDataURL('image/png').split(',')[1], w: cv.width, h: cv.height }; });
   }
+  // ---------- Data checks before export: things that make the book wrong without anyone noticing ----------
+  // SS numbers that no SS leg has (typo "SS77"), an SS leg without START / FINISH, two STARTs
+  function dataChecks() {
+    var legs = P.stages.filter(inBook), out = [], valid = {};
+    legs.forEach(function (st) { if (kindOf(st) === 'ss') (String(st.name || '').match(/SS\s*\d+/gi) || []).forEach(function (m) { valid[+m.replace(/\D/g, '')] = 1; }); });
+    var nums = Object.keys(valid).map(Number).sort(function (a, b) { return a - b; });
+    var range = nums.length ? 'SS' + nums.join(', SS') : '';
+    var badSS = function (txt) { return (String(txt || '').match(/SS\s*\d+/gi) || []).filter(function (m) { return !valid[+m.replace(/\D/g, '')]; }); };
+    if (nums.length) legs.forEach(function (st) {
+      badSS(st.name).forEach(function (m) { out.push(t('chk.badSS', { leg: st.name, ss: m, list: range })); });
+      (st.points || []).forEach(function (p, i) {
+        [p.code, p.place, p.th, p.en].forEach(function (x) { badSS(x).forEach(function (m) { out.push(t('chk.badSSpt', { leg: st.name, no: i + 1, ss: m, list: range })); }); });
+      });
+    });
+    legs.filter(function (st) { return kindOf(st) === 'ss'; }).forEach(function (st) {
+      var ps = st.points || [], starts = ps.filter(function (p) { return p.type === 'START'; }).length;
+      var fins = ps.filter(function (p) { return p.type === 'FINISH' || (RB.isControl(p) && /FINISH|STOP/i.test(p.code || '')); }).length;
+      if (!starts) out.push(t('chk.noStart', { leg: st.name }));
+      if (starts > 1) out.push(t('chk.twoStart', { leg: st.name, n: starts }));
+      if (!fins) out.push(t('chk.noFinish', { leg: st.name }));
+    });
+    return out.filter(function (x, i, a) { return a.indexOf(x) === i; });
+  }
   function findDups() {
     var out = [];
     P.stages.forEach(function (st) {
@@ -2495,6 +2537,11 @@
   }
   function exportXlsx(force) {
     if (!P.stages.length) return toast(t('err.noStage'));
+    if (force !== true && force !== 'checked') {
+      var probs = dataChecks();
+      if (probs.length) return ask({ title: t('chk.title', { n: probs.length }), body: probs.slice(0, 10).join('\n') + (probs.length > 10 ? '\n…' : '') + '\n\n' + t('chk.body'), ok: t('xl.dupGo'), cancel: t('xl.dupFix') })
+        .then(function (ok) { if (ok) return exportXlsx('checked'); });
+    }
     var dups = force === true ? [] : findDups();
     if (dups.length) {
       var list = dups.slice(0, 8).map(function (x) { return x.st.name + '  #' + x.no + '  (' + x.m + ' m)'; }).join('\n') + (dups.length > 8 ? '\n…' : '');
@@ -3373,5 +3420,5 @@
     navigator.serviceWorker.addEventListener('controllerchange', function () { if (!reloaded) { reloaded = true; location.reload(); } });
   }
   // test hook, only with ?debug in the address
-  if (/[?&]debug\b/.test(location.search)) window.__rb = { get P() { return P; }, get S() { return S; }, evo: function (l, st) { return exportEventOverview(l, st); }, map: map, sat: sat, selectStage: selectStage };
+  if (/[?&]debug\b/.test(location.search)) window.__rb = { get P() { return P; }, get S() { return S; }, evo: function (l, st) { return exportEventOverview(l, st); }, evPage: function () { return eventPage(driveOrder(P.stages).filter(function (st) { return st.track.length > 1; })).then(function (c) { return c.toDataURL('image/png'); }); }, evPage: function () { return eventPage(driveOrder(P.stages).filter(function (st) { return st.track.length > 1; })).then(function (c) { return c.toDataURL('image/png'); }); }, map: map, sat: sat, selectStage: selectStage };
 })();
