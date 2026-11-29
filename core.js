@@ -220,7 +220,7 @@
     var f1 = function (v) { return (+v).toFixed(1); };
     var line = function (d) { return '<path d="' + d + '" fill="none" stroke="' + ink + '" stroke-width="' + w + '" stroke-linecap="' + (dash ? 'butt' : 'round') + '" stroke-linejoin="round"' + dash + '/>'; };
     var head = function (ex, ey, ax, ay) {
-      var px = -ay, py = ax, h = 13, hw = 9, bx = ex - ax * h, by = ey - ay * h;
+      var px = -ay, py = ax, h = 17, hw = 12, bx = ex - ax * h, by = ey - ay * h;
       return { bx: bx, by: by, svg: '<path d="M' + f1(ex) + ',' + f1(ey) + ' L' + f1(bx + px * hw) + ',' + f1(by + py * hw) + ' L' + f1(bx - px * hw) + ',' + f1(by - py * hw) + ' Z" fill="' + ink + '"/>' };
     };
     var brg = function (x, y) { return Math.atan2(x, -y) / D2R; }; // 0 = up, clockwise
@@ -233,7 +233,7 @@
       var n = shape.length, k = Math.max(1, Math.min(n - 2, opts.shapeAt | 0)), E = shape[n - 1], P2 = shape[Math.max(0, n - 5)];
       var u = unit(E[0] - P2[0], E[1] - P2[1]), hdS = head(E[0], E[1], u[0], u[1]);
       var d = 'M' + f1(shape[0][0]) + ',' + f1(shape[0][1]), last = n - 2;
-      while (last > k && Math.hypot(shape[last][0] - E[0], shape[last][1] - E[1]) < 15) last--; // the line stops at the arrow head, never runs back past it
+      while (last > k && Math.hypot(shape[last][0] - E[0], shape[last][1] - E[1]) < 19) last--; // the line stops at the arrow head, never runs back past it
       for (var i = 1; i < last; i++) d += ' Q' + f1(shape[i][0]) + ',' + f1(shape[i][1]) + ' ' + f1((shape[i][0] + shape[i + 1][0]) / 2) + ',' + f1((shape[i][1] + shape[i + 1][1]) / 2);
       d += ' L' + f1(hdS.bx) + ',' + f1(hdS.by);
       main = line(d) + hdS.svg;
@@ -300,7 +300,7 @@
       occ.push(ab);
       if (o.o) occ.push(brg(org[0] + sx * 17 - cpt[0], org[1] + sy * 17 - cpt[1])); // a road shifted along ours still takes up room next to the km point
     });
-    s += '<circle cx="' + f1(start[0]) + '" cy="' + f1(start[1]) + '" r="' + (w * 0.9) + '" fill="' + ink + '"/>' + main;
+    s += '<circle cx="' + f1(start[0]) + '" cy="' + f1(start[1]) + '" r="' + f1(Math.max(5.5, w * 1.3)) + '" fill="' + ink + '"/>' + main;
     if (opts.bar) {
       // control: a line across the road at the km point (start line, finish line, control board)
       var qx = -dirIn[1], qy = dirIn[0];
@@ -395,7 +395,7 @@
   }
   var REF = true; // measuring-point marker on roadbook tulips (setting)
   function setRef(on) { REF = !!on; }
-  var LINE_W = 4.5; // thickness of the route line on tulips (setting); the arrow head keeps its size
+  var LINE_W = 4.5; // thickness of the route line on tulips (setting); the arrow head keeps its size (17 x 12 units since v2.10)
   function setLineW(w) { w = parseFloat(w); LINE_W = w > 1 && w < 10 ? w : 4.5; }
   // hand drawing: strokes [{w: 'n' (thin, like a side road) | 'k' (thick, like the route), p: [[x, y], ...]}]
   // smoothed through the midpoints so a shaky finger still prints clean

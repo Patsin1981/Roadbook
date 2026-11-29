@@ -17,6 +17,17 @@
   var XL_FONT = { normal: { th: 16, en: 13, tot: 20, num: 16 }, large: { th: 20, en: 16, tot: 26, num: 20 }, xl: { th: 24, en: 18, tot: 28, num: 22 } };              // first data row
 
   // page numbers are off by default: the printed book has other pages too and is numbered when it is put together
+  // footer: the same on every page (Google Sheets prints one footer for the whole file), so no stage name in it
+  function footLabel(ctx) {
+    var n = (ctx.project && ctx.project.name) || '', b = ctx.book || '';
+    return b && n.toLowerCase().indexOf(b.toLowerCase()) < 0 ? n + ' \u2013 ' + b : n;
+  }
+  function footer(ctx) { return '&C&"Tahoma"&9' + footLabel(ctx) + pageNo(ctx.cfg); }
+  // short stage label for the page-edge band: "SS3, SS7" out of "SS3, SS7 คลองตะเคียน"
+  function shortSS(name) {
+    var m = String(name || '').match(/SS\s*\d+/gi);
+    return m ? m.map(function (s) { return s.replace(/\s+/g, '').toUpperCase(); }).join(', ') : name;
+  }
   function pageNo(cfg) { return cfg.xlPageNo === 'on' ? '   &P' : ''; }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   function ddm(v, pos, neg) {
@@ -60,7 +71,7 @@
       },
       views: [{ showGridLines: false }]
     });
-    ws.headerFooter.oddFooter = '&C&"Tahoma"&9' + (ctx.project.name || '') + '  ' + title + pageNo(ctx.cfg);
+    ws.headerFooter.oddFooter = footer(ctx);
     var cols = [{ width: 2 }]; for (var i = 0; i < 8; i++) cols.push({ width: PCOL_W }); cols.push({ width: 2 });
     ws.columns = cols;
     ws.mergeCells(1, 2, 1, 9);
@@ -122,6 +133,7 @@
           },
           views: [{ showGridLines: false }]
         });
+        ov.headerFooter.oddFooter = footer(ctx);
         ov.columns = [{ width: 2 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 11 }, { width: 2 }];
         // the page is one picture (logos, titles and map drawn by the app), as wide as the page:
         // its shape matches the printable area, so it fills one page with fit-to-width (Google Sheets) or fit-to-page (Excel)
@@ -159,8 +171,8 @@
         },
         views: [{ state: 'frozen', ySplit: 7, showGridLines: false }]
       });
-      ws.pageSetup.printTitlesRow = '2:7';
-      ws.headerFooter.oddFooter = '&C&"Tahoma"&9' + (ctx.project.name || '') + '  ' + st.name + pageNo(cfg);
+      ws.pageSetup.printTitlesRow = '1:7';
+      ws.headerFooter.oddFooter = footer(ctx);
       ws.columns = [
         // B is only a spacer now: the box number sits inside the direction box (WRC), so E gets the room
         { width: 1.5 }, { width: 1.5 }, { width: TOT_W }, { width: 11 }, { width: DIR_W },
@@ -180,6 +192,10 @@
       var total = st.track && st.track.length ? (st._len || 0) * f / 1000 : 0;
       var timeA = from && to ? minutesBetween(from.time, to.time) : null;
       var speed = st.tsd && st.tsd.length ? st.tsd[0].kmh : null;
+      ws.getRow(1).height = 22;
+      ws.mergeCells('C1:G1'); ws.mergeCells('H1:K1');
+      var e1 = ws.getCell('C1'); e1.value = (ctx.project && ctx.project.name) || ''; cellStyle(e1, { size: 10, border: false, h: 'left', v: 'bottom' });
+      if (ctx.book) { var g1 = ws.getCell('H1'); g1.value = ctx.book; cellStyle(g1, { size: 15, bold: true, border: false, h: 'right', v: 'bottom' }); }
       [2, 3, 4].forEach(function (r) { ws.getRow(r).height = 44.4; });
       ws.mergeCells('C2:E2'); ws.mergeCells('C3:E3'); ws.mergeCells('C4:E4');
       ws.mergeCells('J2:J3'); ws.mergeCells('K2:K3');
@@ -188,7 +204,7 @@
       var hv = [
         ['C2', capVal('From', label(from)), { size: 16, bold: true, h: 'left' }],
         ['C3', capVal('To', label(to)), { size: 16, bold: true, h: 'left' }],
-        ['C4', capVal('Special stage', st.name), { size: 16, bold: true, h: 'left' }],
+        ['C4', capVal(isSS ? 'Special stage' : 'Liaison', st.name), { size: 16, bold: true, h: 'left' }],
         ['G2', 'Distance', { size: 11, h: 'left' }], ['H2', +total.toFixed(3), { size: 16, bold: true, fmt: fmt }], ['I2', 'KM', { size: 11 }],
         ['G3', 'Time Allowed', { size: 11, h: 'left' }], ['H3', timeA, { size: 16, bold: true }], ['I3', 'Min', { size: 11 }],
         ['G4', 'Average speed', { size: 11, h: 'left' }], ['I4', 'km/h', { size: 11 }],
@@ -252,11 +268,12 @@
         }
         if (isSS && (i % ROWS_PER_PAGE === 0) && ps.slice(i, i + ROWS_PER_PAGE).some(inSS)) {
           // "SS" band on the page edge so the stage is found quickly when flipping the book
-          var r2 = Math.min(r + 1, last);
+          // the whole height of the page's boxes, short label ("SS3, SS7") so it is never cut off
+          var r2 = Math.min(r + ROWS_PER_PAGE - 1, last);
           if (r2 > r) ws.mergeCells(r, 12, r2, 12);
           var band = ws.getCell(r, 12);
-          band.value = st.name;
-          band.font = { name: FONT, size: 12, bold: true, color: { argb: 'FFFFFFFF' } };
+          band.value = shortSS(st.name);
+          band.font = { name: FONT, size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
           band.alignment = { horizontal: 'center', vertical: 'middle', textRotation: 90 };
           band.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B2A6B' } };
         }
