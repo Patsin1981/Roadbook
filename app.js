@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.11.0';
+  var APP_VER = '2.12.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -1036,17 +1036,37 @@
   // ---------- Hand drawing on the tulip (full screen, finger or mouse) ----------
   // Strokes live with the box as D.draw = [{w: 'n' | 'k', p: [[x, y], ...]}] in tulip units (-50..50),
   // so they come out on screen, in the Excel roadbook and in exported pictures, and survive re-exports.
+  // Symbols stamped on in this screen go to the same list as "things in the tulip" (D.stk = [{id, x, y, s, r, f}]),
+  // so they stay separate pieces: move, resize, turn or delete them any time, here or in the point dialog.
   var PD = null, padPen = 'n'; // the pen last used is offered first next time
+  var PAD_STK_MIN = 6, PAD_STK_MAX = 60, PAD_RECENT = 8, PAD_EDGE = 48;
   function padOpen() {
     if (!D) return;
-    PD = { strokes: JSON.parse(JSON.stringify(D.draw || [])), hist: [], tool: padPen, pen: padPen, cur: null, changed: false };
-    $('pad').showModal(); padSize(); padTools(); padRender();
+    PD = { strokes: JSON.parse(JSON.stringify(D.draw || [])), stk: JSON.parse(JSON.stringify(D.stk || [])), hist: [], tool: padPen, pen: padPen, cur: null, changed: false, sel: -1, stamp: null };
+    $('pad').showModal(); padSymsFill(); padTools(); padSize(); padRender();
+  }
+  // the symbol bar: recently stamped, the user's own, then the built-in ones by group (landmarks first: most used when drawing)
+  function padSymsFill() {
+    var name = function (x) { return RB.esc(LANG === 'th' ? x.th : x.en); };
+    var btn = function (id, icon, label, mine) { return '<button type="button" data-pstk="' + id + '"' + (mine ? ' class="mine"' : '') + ' aria-pressed="false" title="' + label + '">' + icon + '<span>' + label + '</span></button>'; };
+    var mineList = P.mySym || [], byMine = {}; mineList.forEach(function (m) { byMine[m.id] = m; });
+    var one = function (id) {
+      if (byMine[id]) return btn(id, RB.mySymSVG(id, 30), RB.esc(byMine[id].name), true);
+      return RBS.BY[id] ? btn(id, RBS.svg(id, 30), name(RBS.BY[id])) : '';
+    };
+    var recent = (CFG.padRecent || []).map(one).join(''), h = '';
+    if (recent) h += '<h5>' + t('pad.recent') + '</h5>' + recent;
+    if (mineList.length) h += '<h5>' + t('pad.mine') + '</h5>' + mineList.map(function (m) { return one(m.id); }).join('');
+    [['mark', 'sym.gMark'], ['road', 'sym.gRoad'], ['sign', 'sym.gSign'], ['ctrl', 'sym.gCtrl']].forEach(function (g) {
+      h += '<h5>' + t(g[1]) + '</h5>' + RBS.LIST.filter(function (x) { return x.g === g[0]; }).map(function (x) { return one(x.id); }).join('');
+    });
+    $('padSyms').innerHTML = h;
   }
   function padSize() {
     if (!PD) return;
     var a = $('padArea'), z = Math.floor(Math.min(a.clientWidth, a.clientHeight));
     a.style.setProperty('--pz', z + 'px');
-    $('padBg').innerHTML = RB.tulipOf(D, { size: z, ink: '#000', noDraw: true });
+    $('padBg').innerHTML = RB.tulipOf(Object.assign({}, D, { stk: PD.stk }), { size: z, ink: '#000', noDraw: true, noStk: true }); // pieces are drawn on the top layer
     padMapDraw();
   }
   // The real ground under the tulip, turned the same way: the box sits where the tulip's lines meet and the way
@@ -1111,16 +1131,36 @@
   function padTools() {
     $('padTool').querySelectorAll('[data-tool]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.tool === PD.tool); });
     $('padSvg').classList.toggle('erase', PD.tool === 'erase');
+    $('padSvg').classList.toggle('stk', PD.tool === 'stk');
+    $('padSyms').hidden = $('padStkCtl').hidden = PD.tool !== 'stk';
+    $('padSyms').querySelectorAll('[data-pstk]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.pstk === PD.stamp); });
   }
   function padRender() {
-    var w = RB.lineW(), list = PD.cur ? PD.strokes.concat([PD.cur]) : PD.strokes;
-    $('padSvg').innerHTML = RB.strokesSVG(list, '#000', Math.max(1.6, w * 0.5).toFixed(1), w.toFixed(1));
+    var w = RB.lineW(), list = PD.cur ? PD.strokes.concat([PD.cur]) : PD.strokes, on = PD.tool === 'stk' && PD.stk[PD.sel];
+    $('padSvg').innerHTML = RB.stkSVG(PD.stk, { interactive: true, sel: on ? PD.sel : -1 }) + RB.strokesSVG(list, '#000', Math.max(1.6, w * 0.5).toFixed(1), w.toFixed(1));
+    // the adjust buttons show only while a piece is picked; turning and mirroring are for symbols, not name boards
+    $('padStkBtns').hidden = !on; $('padStkHint').hidden = !!on;
+    if (on) $('padStkBtns').querySelectorAll('[data-pr],[data-pf]').forEach(function (b) { b.hidden = PD.stk[PD.sel].id === 'label'; });
   }
   function padPt(e) {
     var r = $('padSvg').getBoundingClientRect();
     return [+(((e.clientX - r.left) / r.width) * 100 - 50).toFixed(1), +(((e.clientY - r.top) / r.height) * 100 - 50).toFixed(1)];
   }
-  function padKeep() { PD.hist.push(JSON.stringify(PD.strokes)); if (PD.hist.length > 60) PD.hist.shift(); PD.changed = true; }
+  function padKeep() { PD.hist.push(JSON.stringify({ s: PD.strokes, k: PD.stk })); if (PD.hist.length > 60) PD.hist.shift(); PD.changed = true; }
+  // the placed piece under the finger, the top one first; turned pieces are checked in their own (unturned) frame
+  function padStkHit(pt) {
+    for (var i = PD.stk.length - 1; i >= 0; i--) {
+      var k = PD.stk[i], z = k.s || 18, hw = z / 2, hh = z / 2, dx = pt[0] - k.x, dy = pt[1] - k.y;
+      if (k.id === 'label') { hh = z * 0.25; hw = Math.max(14, (k.t || '').length * z * 0.5 * 0.47 + 5) / 2; }
+      else if (k.r) { var a = -k.r * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a), rx = dx * c - dy * sn; dy = dx * sn + dy * c; dx = rx; }
+      if (Math.abs(dx) <= hw + 2 && Math.abs(dy) <= hh + 2) return i;
+    }
+    return -1;
+  }
+  function padClamp(v) { return Math.round(Math.max(-PAD_EDGE, Math.min(PAD_EDGE, v)) * 10) / 10; }
+  function padRemember(id) { // recently stamped symbols come first in the bar next time
+    CFG.padRecent = [id].concat((CFG.padRecent || []).filter(function (x) { return x !== id; })).slice(0, PAD_RECENT); saveCfg();
+  }
   function padThin(p, tol) { // drop points that sit on the line between their neighbours
     if (p.length < 3) return p;
     var keep = [p[0]], last = p[0];
@@ -1142,13 +1182,36 @@
     });
     return best;
   }
+  // bigger / smaller for the picked piece; the size is remembered for the next stamp
+  function padStkSize(step) {
+    var k = PD && PD.stk[PD.sel]; if (!k) return;
+    padKeep(); k.s = Math.max(PAD_STK_MIN, Math.min(PAD_STK_MAX, (k.s || 18) + step));
+    if (k.id !== 'label') { CFG.padStkS = k.s; saveCfg(); }
+    padRender();
+  }
   (function wirePad() {
-    var svg = $('padSvg'), down = false;
+    var svg = $('padSvg'), down = false, mv = null;
+    // eraser: a pen line first (thin, harder to hit), otherwise a placed piece
+    var erase = function (p) {
+      var h = padHit(p);
+      if (h >= 0) { padKeep(); PD.strokes.splice(h, 1); padRender(); return; }
+      var k = padStkHit(p); if (k >= 0) { padKeep(); PD.stk.splice(k, 1); PD.sel = -1; padRender(); }
+    };
     svg.addEventListener('pointerdown', function (e) {
       if (!PD) return;
       e.preventDefault(); down = true; try { svg.setPointerCapture(e.pointerId); } catch (x) {}
       var p = padPt(e);
-      if (PD.tool === 'erase') { var h = padHit(p); if (h >= 0) { padKeep(); PD.strokes.splice(h, 1); padRender(); } return; }
+      if (PD.tool === 'erase') return erase(p);
+      if (PD.tool === 'stk') {
+        // on a placed piece: pick it and drag; on empty space: stamp the chosen symbol there (and keep dragging it)
+        var hit = padStkHit(p);
+        if (hit >= 0) { PD.sel = hit; mv = { dx: PD.stk[hit].x - p[0], dy: PD.stk[hit].y - p[1], kept: false }; }
+        else if (PD.stamp) {
+          padKeep(); PD.stk.push({ id: PD.stamp, x: padClamp(p[0]), y: padClamp(p[1]), s: CFG.padStkS || 16 });
+          PD.sel = PD.stk.length - 1; mv = { dx: 0, dy: 0, kept: true }; padRemember(PD.stamp);
+        } else { PD.sel = -1; mv = null; toast(t('pad.stkPick')); }
+        padRender(); return;
+      }
       PD.cur = { w: PD.tool === 'line' ? PD.pen : PD.tool, p: [p] };
       if (PD.tool === 'line') PD.cur.p.push(p);
       padRender();
@@ -1156,7 +1219,12 @@
     svg.addEventListener('pointermove', function (e) {
       if (!PD || !down) return;
       var p = padPt(e);
-      if (PD.tool === 'erase') { var h = padHit(p); if (h >= 0) { padKeep(); PD.strokes.splice(h, 1); padRender(); } return; }
+      if (PD.tool === 'erase') return erase(p);
+      if (PD.tool === 'stk') {
+        var k = PD.stk[PD.sel]; if (!mv || !k) return;
+        if (!mv.kept) { padKeep(); mv.kept = true; } // one undo step per drag
+        k.x = padClamp(p[0] + mv.dx); k.y = padClamp(p[1] + mv.dy); padRender(); return;
+      }
       if (!PD.cur) return;
       if (PD.tool === 'line') PD.cur.p[1] = p;
       else { var l = PD.cur.p[PD.cur.p.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 0.8) return; PD.cur.p.push(p); }
@@ -1164,7 +1232,7 @@
     });
     var up = function () {
       if (!PD || !down) return;
-      down = false;
+      down = false; mv = null;
       if (PD.cur) {
         var c = PD.cur; PD.cur = null;
         if (PD.tool !== 'line') c.p = padThin(c.p, 0.35);
@@ -1173,17 +1241,48 @@
       }
     };
     svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+    // mouse wheel over the box resizes the picked piece (notebook)
+    svg.addEventListener('wheel', function (e) {
+      if (!PD || PD.tool !== 'stk' || !PD.stk[PD.sel]) return;
+      e.preventDefault(); padStkSize(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
     $('padTool').onclick = function (e) {
       var b = e.target.closest('[data-tool]'); if (!b || !PD) return;
+      var was = PD.tool;
       PD.tool = b.dataset.tool; if (PD.tool === 'n' || PD.tool === 'k') PD.pen = padPen = PD.tool;
-      padTools();
+      padTools(); padRender();
+      if ((was === 'stk') !== (PD.tool === 'stk')) padSize(); // the symbol bar takes room from the box
     };
-    $('padUndo').onclick = function () { if (PD && PD.hist.length) { PD.strokes = JSON.parse(PD.hist.pop()); padRender(); } };
-    $('padClear').onclick = function () { if (PD && PD.strokes.length) { padKeep(); PD.strokes = []; padRender(); } };
+    // notebook: the normal mouse wheel scrolls the symbol bar sideways
+    $('padSyms').addEventListener('wheel', function (e) { if (!e.deltaX && e.deltaY) { e.preventDefault(); this.scrollLeft += e.deltaY; } }, { passive: false });
+    $('padSyms').onclick = function (e) {
+      var b = e.target.closest('[data-pstk]'); if (!b || !PD) return;
+      PD.stamp = PD.stamp === b.dataset.pstk ? null : b.dataset.pstk; PD.sel = -1;
+      padTools(); padRender();
+    };
+    $('padStkBtns').onclick = function (e) {
+      var b = e.target.closest('button'), k = PD && PD.stk[PD.sel]; if (!b || !k) return;
+      if (b.dataset.ps) return padStkSize(+b.dataset.ps);
+      padKeep();
+      if (b.dataset.pr) { k.r = (((k.r || 0) + +b.dataset.pr) % 360 + 360) % 360; if (k.r > 180) k.r -= 360; if (!k.r) delete k.r; }
+      else if (b.dataset.pf) { if (k.f) delete k.f; else k.f = 1; }
+      else if (b.dataset.pdup) { var c = JSON.parse(JSON.stringify(k)); c.x = padClamp(k.x + 6); c.y = padClamp(k.y + 6); PD.stk.push(c); PD.sel = PD.stk.length - 1; }
+      else if (b.dataset.pdel) { PD.stk.splice(PD.sel, 1); PD.sel = -1; }
+      padRender();
+    };
+    $('padUndo').onclick = function () {
+      if (!PD || !PD.hist.length) return;
+      var h = JSON.parse(PD.hist.pop());
+      if (Array.isArray(h)) { PD.strokes = h; } else { PD.strokes = h.s; PD.stk = h.k; }
+      if (!PD.stk[PD.sel]) PD.sel = -1;
+      padRender();
+    };
+    $('padClear').onclick = function () { if (PD && (PD.strokes.length || PD.stk.length)) { padKeep(); PD.strokes = []; PD.stk = []; PD.sel = -1; padRender(); } };
     $('padDone').onclick = function () {
       if (!PD) return;
       if (PD.strokes.length) D.draw = PD.strokes; else delete D.draw;
-      $('pad').close(); PD = null; syncDlg();
+      if (PD.stk.length) D.stk = PD.stk; else delete D.stk;
+      Dsel = -1; $('pad').close(); PD = null; syncDlg();
     };
     $('padCancel').onclick = function () {
       if (!PD) return;
@@ -1194,16 +1293,21 @@
     // keep what was drawn as one of the user's own symbols, fitted into the 0..100 symbol box
     $('padSave').onclick = function () {
       if (!PD) return;
-      if (!PD.strokes.length) return toast(t('pad.empty'));
+      var pieces = PD.stk.filter(function (q) { return q.id !== 'label'; }); // name boards stay out: their text belongs to one place
+      if (!PD.strokes.length && !pieces.length) return toast(t('pad.empty'));
       ask({ title: t('pad.save'), input: '', label: t('pad.saveAsk') }).then(function (name) {
         if (!name || !name.trim()) return;
         var xs = [], ys = [];
         PD.strokes.forEach(function (st) { st.p.forEach(function (q) { xs.push(q[0]); ys.push(q[1]); }); });
+        pieces.forEach(function (q) { var h = (q.s || 18) / 2 * (q.r ? Math.SQRT2 : 1); xs.push(q.x - h, q.x + h); ys.push(q.y - h, q.y + h); });
         var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
         var k = 80 / Math.max(x1 - x0, y1 - y0, 8), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-        var strokes = PD.strokes.map(function (st) { return { w: st.w, p: st.p.map(function (q) { return [+(50 + (q[0] - cx) * k).toFixed(1), +(50 + (q[1] - cy) * k).toFixed(1)]; }) }; });
-        P.mySym = (P.mySym || []).concat([{ id: 'my' + uid(), name: name.trim(), strokes: strokes }]);
-        RB.setMySym(P.mySym); save(); toast(t('pad.saved', { n: name.trim() }), 4000);
+        var fx = function (v) { return +(50 + (v - cx) * k).toFixed(1); }, fy = function (v) { return +(50 + (v - cy) * k).toFixed(1); };
+        var strokes = PD.strokes.map(function (st) { return { w: st.w, p: st.p.map(function (q) { return [fx(q[0]), fy(q[1])]; }) }; });
+        var m = { id: 'my' + uid(), name: name.trim(), strokes: strokes };
+        if (pieces.length) m.stk = pieces.map(function (q) { var o = { id: q.id, x: fx(q.x), y: fy(q.y), s: +((q.s || 18) * k).toFixed(1) }; if (q.r) o.r = q.r; if (q.f) o.f = 1; return o; });
+        P.mySym = (P.mySym || []).concat([m]);
+        RB.setMySym(P.mySym); save(); padSymsFill(); padTools(); toast(t('pad.saved', { n: name.trim() }), 4000);
       });
     };
   })();

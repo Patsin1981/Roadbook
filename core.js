@@ -316,21 +316,36 @@
       s += '<circle cx="' + f1(cx) + '" cy="' + f1(cy) + '" r="' + f1(cr) + '" fill="none" stroke="' + ink + '" stroke-width="' + f1(lw) + '"/>';
     }
     // things drawn in the box: symbols and road signs where they stand, and yellow name boards
-    var SYM = (root.RBS || (typeof globalThis !== 'undefined' && globalThis.RBS) || {}).BY;
-    (opts.stk || []).forEach(function (k, i) {
-      var z = k.s || 18, da = opts.interactive ? ' data-stk="' + i + '"' : '', bw2 = z, bh2 = z;
-      if (k.id === 'label') {
-        var txt = esc(k.t || ''); bh2 = z * 0.5; bw2 = Math.max(14, (k.t || '').length * bh2 * 0.47 + 5);
-        var lx0 = Math.max(-49 + bw2 / 2, Math.min(49 - bw2 / 2, k.x)); // a name board always stays inside the box
-        s += '<g' + da + ' transform="translate(' + f1(lx0) + ',' + f1(k.y) + ')"><rect x="' + f1(-bw2 / 2) + '" y="' + f1(-bh2 / 2) + '" width="' + f1(bw2) + '" height="' + f1(bh2) + '" fill="#FFD400" stroke="#000" stroke-width="0.8"/>' +
-          '<text x="0" y="' + f1(bh2 * 0.26) + '" font-family="Arial,sans-serif" font-weight="700" font-size="' + f1(bh2 * 0.72) + '" textLength="' + f1(bw2 - 4) + '" lengthAdjust="spacingAndGlyphs" text-anchor="middle" fill="#000">' + txt + '</text></g>';
-      } else if ((SYM && SYM[k.id]) || MY[k.id]) {
-        s += '<g' + da + ' transform="translate(' + f1(k.x - z / 2) + ',' + f1(k.y - z / 2) + ') scale(' + (z / 100).toFixed(3) + ')">' + (MY[k.id] || SYM[k.id]).svg + '</g>';
-      } else return;
-      if (opts.interactive && opts.selStk === i) s += '<rect x="' + f1((k.id === 'label' ? lx0 : k.x) - bw2 / 2 - 1.5) + '" y="' + f1(k.y - bh2 / 2 - 1.5) + '" width="' + f1(bw2 + 3) + '" height="' + f1(bh2 + 3) + '" fill="none" stroke="#0050B3" stroke-width="1.2" stroke-dasharray="2 1.5"/>';
-    });
+    if (!opts.hideStk) s += stkSVG(opts.stk, { interactive: opts.interactive, sel: opts.selStk });
     if (opts.draw && opts.draw.length) s += strokesSVG(opts.draw, ink, f1(Math.max(1.6, w * 0.5)), f1(w)); // drawn by hand, on top
     return s + '</svg>';
+  }
+  // symbols / signs / name boards placed in the box: [{id, x, y, s: size, r: turn in degrees, f: mirrored}] in tulip units.
+  // o.interactive adds data-stk="i" for picking, o.sel draws the selection frame. Also used inside the user's own symbols (0..100 box).
+  function stkSVG(list, o) {
+    o = o || {};
+    var f1 = function (v) { return (+v).toFixed(1); }, s = '';
+    var SYM = (root.RBS || (typeof globalThis !== 'undefined' && globalThis.RBS) || {}).BY;
+    (list || []).forEach(function (k, i) {
+      var z = k.s || 18, da = o.interactive ? ' data-stk="' + i + '"' : '', bw2 = z, bh2 = z, cx = k.x, tf = '';
+      if (k.id === 'label') {
+        var txt = esc(k.t || ''); bh2 = z * 0.5; bw2 = Math.max(14, (k.t || '').length * bh2 * 0.47 + 5);
+        cx = o.free ? k.x : Math.max(-49 + bw2 / 2, Math.min(49 - bw2 / 2, k.x)); // a name board always stays inside the box
+        s += '<g' + da + ' transform="translate(' + f1(cx) + ',' + f1(k.y) + ')"><rect x="' + f1(-bw2 / 2) + '" y="' + f1(-bh2 / 2) + '" width="' + f1(bw2) + '" height="' + f1(bh2) + '" fill="#FFD400" stroke="#000" stroke-width="0.8"/>' +
+          '<text x="0" y="' + f1(bh2 * 0.26) + '" font-family="Arial,sans-serif" font-weight="700" font-size="' + f1(bh2 * 0.72) + '" textLength="' + f1(bw2 - 4) + '" lengthAdjust="spacingAndGlyphs" text-anchor="middle" fill="#000">' + txt + '</text></g>';
+      } else if ((SYM && SYM[k.id]) || MY[k.id]) {
+        var sc = (z / 100).toFixed(3);
+        // turned / mirrored around its own centre; a plain one keeps the original short form
+        if (k.r || k.f) tf = 'translate(' + f1(k.x) + ',' + f1(k.y) + ')' + (k.r ? ' rotate(' + f1(k.r) + ')' : '') + ' scale(' + (k.f ? '-' : '') + sc + ',' + sc + ') translate(-50,-50)';
+        else tf = 'translate(' + f1(k.x - z / 2) + ',' + f1(k.y - z / 2) + ') scale(' + sc + ')';
+        s += '<g' + da + ' transform="' + tf + '">' + (MY[k.id] || SYM[k.id]).svg + '</g>';
+      } else return;
+      if (o.interactive && o.sel === i) {
+        var fr = '<rect x="' + f1(-bw2 / 2 - 1.5) + '" y="' + f1(-bh2 / 2 - 1.5) + '" width="' + f1(bw2 + 3) + '" height="' + f1(bh2 + 3) + '" fill="none" stroke="#0050B3" stroke-width="1.2" stroke-dasharray="2 1.5"/>';
+        s += '<g transform="translate(' + f1(cx) + ',' + f1(k.y) + ')' + (k.r && k.id !== 'label' ? ' rotate(' + f1(k.r) + ')' : '') + '">' + fr + '</g>';
+      }
+    });
+    return s;
   }
   // leader direction: the usual lower-left (lower-right for left turns) unless a road is in the way, then the widest free gap
   function pickLeader(occ, side) {
@@ -417,7 +432,8 @@
   var MY = {};
   function setMySym(list) {
     MY = {};
-    (list || []).forEach(function (m) { MY[m.id] = { name: m.name, svg: strokesSVG(m.strokes, '#000', 11, 22) }; });
+    // a symbol may hold other symbols stamped into it (m.stk, 0..100 box); only earlier ones can be inside, so build in order
+    (list || []).forEach(function (m) { MY[m.id] = { name: m.name, svg: stkSVG(m.stk, { free: true }) + strokesSVG(m.strokes, '#000', 11, 22) }; });
   }
   function mySymSVG(id, size) { var m = MY[id]; return m ? '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="' + size + '" height="' + size + '">' + m.svg + '</svg>' : ''; }
   // warning marks ! / !! / !!!: a danger box has its own level, any other box may carry one too
@@ -426,7 +442,7 @@
     opts = Object.assign({ ref: REF }, opts || {}, {
       round: !!p.round, gravel: p.road === 'gravel', curve: p.curve || 'sharp',
       shape: p.curve === 'gps' && p.shape ? p.shape.pts : null, shapeAt: p.shape ? p.shape.at : 0,
-      side: p.curve === 'gps' && p.shape ? p.shape.side : null, bopt: p.bopt, stk: p.stk, draw: opts && opts.noDraw ? null : p.draw,
+      side: p.curve === 'gps' && p.shape ? p.shape.side : null, bopt: p.bopt, stk: p.stk, hideStk: !!(opts && opts.noStk), draw: opts && opts.noDraw ? null : p.draw,
       lead: typeof p.lead === 'number' ? p.lead : 'auto', bar: isControl(p)
     });
     return tulipSVG(p.angle, p.branches, opts);
@@ -659,7 +675,7 @@
     PRESETS: PRESETS, nearestPreset: nearestPreset, tulipSVG: tulipSVG, tulipOf: tulipOf, tsdIdeal: tsdIdeal, tsdSpeedAt: tsdSpeedAt,
     Matcher: Matcher, stageCSV: stageCSV, stageGPX: stageGPX, stageKML: stageKML, thinTrack: thin, logGPX: logGPX, sortedPoints: sortedPoints,
     typeLabel: typeLabel, esc: esc, isControl: isControl, suggestCode: suggestCode, trimStage: trimStage, CONTROL_TYPES: CONTROL_TYPES,
-    ZONE_CODES: ZONE_CODES, sliceStage: sliceStage, planSplit: planSplit, setRef: setRef, setLineW: setLineW, setMySym: setMySym, mySymSVG: mySymSVG, strokesSVG: strokesSVG, warnOf: warnOf, lineW: function () { return LINE_W; }, roadShape: roadShape, shapeXY: shapeXY, parseKML: parseKML
+    ZONE_CODES: ZONE_CODES, sliceStage: sliceStage, planSplit: planSplit, setRef: setRef, setLineW: setLineW, setMySym: setMySym, mySymSVG: mySymSVG, stkSVG: stkSVG, strokesSVG: strokesSVG, warnOf: warnOf, lineW: function () { return LINE_W; }, roadShape: roadShape, shapeXY: shapeXY, parseKML: parseKML
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RB = api;
 })(this);

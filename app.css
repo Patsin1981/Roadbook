@@ -386,6 +386,19 @@ body.night #stageSel{background-image:url("data:image/svg+xml,%3Csvg xmlns='http
 #padBg{background:#fff;border:1.5px solid #000;box-sizing:border-box}
 #padSvg{touch-action:none;cursor:crosshair}
 #padSvg.erase{cursor:pointer}
+#padSvg.stk{cursor:copy}
+/* symbol bar in the drawing screen: one row that scrolls sideways, groups split by a small heading */
+.pad-syms{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;padding:6px 0 4px;align-items:stretch;-webkit-overflow-scrolling:touch}
+.pad-syms[hidden],.pad-stkctl[hidden],.pad-stkbtn[hidden]{display:none}
+.pad-syms h5{margin:0;writing-mode:vertical-rl;transform:rotate(180deg);font-size:10.5px;font-weight:600;color:var(--mute,#555);padding:0 1px;flex:none;text-align:center}
+.pad-syms button{flex:none;width:60px;min-height:56px;padding:3px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10px;line-height:1.1;background:#fff;color:#000;overflow:hidden}
+.pad-syms button span{max-width:56px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pad-syms button[aria-pressed=true]{outline:3px solid #0050B3;outline-offset:-3px;background:#E8F0FB}
+.pad-syms .mine{border-color:#0050B3}
+.pad-stkctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px}
+.pad-stkctl .note{font-size:12.5px;flex:1;min-width:180px}
+.pad-stkbtn{display:flex;flex-wrap:wrap;gap:5px}
+.pad-stkbtn button{min-height:42px;min-width:42px;padding:0 10px;font-size:15px}
 .stkpick .mine{border-color:#0050B3}
 .tag.WARN{background:#D0021B;color:#fff}
 
