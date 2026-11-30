@@ -102,6 +102,7 @@ body.mode-org .nav-only,body.mode-org .rec-only,body.mode-rec .org-only,body.mod
 /* Map pins */
 .pin{width:28px;height:28px;border:2px solid #000;background:#fff;color:#000;font:700 14px/24px var(--f);text-align:center;border-radius:2px;box-shadow:0 1px 0 #000}
 .pin.START,.pin.FINISH{background:#000;color:#fff}
+.pin.STOP,.cdot.STOP,.ctl-tag.STOP,.rb-row.ctrl .tag.STOP{background:#D0021B;color:#fff}
 .pin.CP,.pin.PC,.pin.TC{background:var(--mark)}
 .pin.DANGER{border-color:var(--red);color:var(--red)}
 .pin.sel{outline:3px solid #0050B3}

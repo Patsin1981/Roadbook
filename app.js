@@ -2,10 +2,10 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.15.0';
+  var APP_VER = '2.16.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
-  var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
+  var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
   // WRC map colours: special stage red, road section blue, evacuation yellow; service / parc fermé are marked by their controls
   var KINDS = ['ss', 'liaison', 'service', 'pf', 'evac'];
   var KIND_COLOR = { ss: '#D0021B', liaison: '#0050B3', service: '#0050B3', pf: '#0050B3', evac: '#E6B800' };
@@ -176,7 +176,20 @@
     }); });
     return n;
   }
-  if (fixWords(P)) { try { store.setItem(KEY, JSON.stringify(P)); } catch (e) {} }
+  // v2.16: STOP is its own type (after the FINISH, outside the SS). Before that a STOP was entered or imported as a
+  // FINISH box; such a box (code or imported name says STOP, not FINISH) becomes STOP when a project opens.
+  function fixStops(pr) {
+    var n = 0;
+    (pr.stages || []).forEach(function (st) { (st.points || []).forEach(function (p) {
+      if (p.type !== 'FINISH') return;
+      var txt = (p.code || '') + ' ' + (p.note || '');
+      var codeFin = /FINISH/i.test(p.code || '') && !/^FINISH$/i.test(p.code); // plain "FINISH" is only the default code an import gave it
+      if (/\bSTOP\b/i.test(txt) && !codeFin && !/FINISH/i.test(p.note || '')) { p.type = 'STOP'; if (!p.code || /^FINISH$/i.test(p.code)) p.code = 'STOP'; n++; }
+    }); });
+    return n;
+  }
+  var fixedStops = fixStops(P);
+  if (fixWords(P) + fixedStops) { try { store.setItem(KEY, JSON.stringify(P)); } catch (e) {} }
   // reopen on the stage that was in use last time (falls back to the first one)
   S.stageId = (function () {
     var last = null; try { last = store.getItem('rb.lastStage'); } catch (e) {}
@@ -272,13 +285,16 @@
   function ssRange(st) {
     if (kindOf(st) !== 'ss' || !st.track || st.track.length < 2) return null;
     var cum = cumOf(st), L0 = cum[cum.length - 1], ps = st.points || [];
-    // the SS ends at the first FINISH after its START: a FINISH box, or any control whose code says FINISH / STOP
-    // (a box set to another type by mistake, e.g. Regroup in with code "SS3, SS7 FINISH", still counts)
+    // the SS ends at the first FINISH after its START: a FINISH box, or any control whose code says FINISH
+    // (a box set to another type by mistake, e.g. Regroup in with code "SS3, SS7 FINISH", still counts).
+    // The STOP comes after the FINISH and is outside the SS; only when there is no FINISH at all does the SS end there.
     var isStart = function (p) { return p.type === 'START'; };
-    var isFin = function (p) { return p.type === 'FINISH' || (RB.isControl(p) && /FINISH|STOP/i.test(p.code || '')); };
+    var isFin = function (p) { return p.type === 'FINISH' || (RB.isControl(p) && p.type !== 'STOP' && /FINISH/i.test(p.code || '')); };
+    var isStop = function (p) { return p.type === 'STOP' || (RB.isControl(p) && /STOP/i.test(p.code || '')); };
     var st0 = ps.filter(isStart).map(function (p) { return p.d; });
     var a = st0.length ? Math.min.apply(null, st0) : 0;
     var fin = ps.filter(function (p) { return isFin(p) && p.d > a + 30; }).map(function (p) { return p.d; });
+    if (!fin.length) fin = ps.filter(function (p) { return isStop(p) && p.d > a + 30; }).map(function (p) { return p.d; });
     var b = fin.length ? Math.min.apply(null, fin) : L0;
     return { a: a, b: b, L: L0 };
   }
@@ -935,6 +951,7 @@
       var b = e.target.closest('[data-type]'); if (!b) return;
       D.type = b.dataset.type;
       if (RB.isControl(D) && (!D.code || DautoCode)) { D.code = RB.suggestCode(stage().points, D); DautoCode = true; }
+      if (D.type === 'STOP') addStopSigns(D);
       if (!RB.isControl(D) && DautoCode) { D.code = ''; }
       syncDlg();
     };
@@ -2252,6 +2269,7 @@
     var n = (name || '').toUpperCase().trim();
     var own = /#\d+\s+(.+)$/.exec(n); if (own) n = own[1]; // our own export: "SS6 บ้านหนองม่วง #8 TULIP" → the part after #8
     if (/^TULIP\b/.test(n)) return 'TULIP';
+    if (/\bSTOP\b/.test(n) && !/FINISH|\bFIN\b/.test(n)) return 'STOP'; // the STOP after the flying finish
     if (/FINISH|\bFIN\b|STOP/.test(n)) return 'FINISH';
     if (/START|^SS\s*\d+$/.test(n)) return 'START'; // "SS3" alone is a start; "SS3 bridge" is just a note
     if (/\bTC/.test(n)) return 'TC'; if (/\bPC/.test(n)) return 'PC'; if (/\bCP/.test(n)) return 'CP';
@@ -2276,13 +2294,22 @@
       });
     });
   }
+  // a STOP box carries the STOP sign in Information and a small one on the arrow where the cars stop (WRC style);
+  // both are ordinary pieces, so they can be moved or removed
+  var STOP_STK = { id: 'stop', x: 9, y: -9, s: 12 };
+  function addStopSigns(p) {
+    if ((p.sym || []).indexOf('stop') < 0) p.sym = (p.sym || []).concat(['stop']);
+    if (!(p.stk || []).some(function (k) { return k.id === 'stop'; })) p.stk = (p.stk || []).concat([Object.assign({}, STOP_STK)]);
+  }
   function wptPoint(x) {
     var st = x.st, w = x.w, r = x.r, tr = st.track, cum = cumOf(st);
     var ty = guessType(w.name), an = RB.angleAt(tr, cum, r.d, 30);
     an = ty === 'START' ? null : Math.abs(an) < 12 ? 0 : Math.round(an / 5) * 5;
     var m = /\b(TC|PC|CP)\s*\d+[A-Z]?/i.exec(w.name || '');
-    return { id: uid(), d: r.d, lat: r.lat, lon: r.lon, type: ty, danger: 1, angle: an, branches: [], th: '', en: '', note: w.name || '',
-      code: m ? m[0].replace(/\s+/g, '').toUpperCase() : (ty === 'START' || ty === 'FINISH' ? ty : ''), time: '' };
+    var o = { id: uid(), d: r.d, lat: r.lat, lon: r.lon, type: ty, danger: 1, angle: an, branches: [], th: '', en: '', note: w.name || '',
+      code: m ? m[0].replace(/\s+/g, '').toUpperCase() : (ty === 'START' || ty === 'FINISH' || ty === 'STOP' ? ty : ''), time: '' };
+    if (ty === 'STOP') addStopSigns(o);
+    return o;
   }
   // KMZ is a zip with the KML inside; read it with the browser's own inflate (no library)
   function kmzText(buf) {
@@ -2330,7 +2357,7 @@
         // 2) START / FINISH boxes at the ends of each new route, unless the file already gave them
         var need = out.stages.filter(function (st) {
           var ps = st.points, L0 = lenOf(st);
-          return !ps.some(function (p) { return p.type === 'START' && p.d < 30; }) || !ps.some(function (p) { return p.type === 'FINISH' && p.d > L0 - 30; });
+          return !ps.some(function (p) { return p.type === 'START' && p.d < 30; }) || !ps.some(function (p) { return (p.type === 'FINISH' && p.d > L0 - 30) || p.type === 'STOP'; });
         });
         if (!need.length) return;
         return ask({ title: t('imp.sfTitle'), body: t('imp.sfBody', { n: need.length }), ok: t('imp.sfOk') }).then(function (ok) {
@@ -2338,7 +2365,8 @@
           need.forEach(function (st) {
             var L0 = lenOf(st);
             if (!st.points.some(function (p) { return p.type === 'START' && p.d < 30; })) { var a = newPointAt(st, 0, null, 'START'); a.th = ''; a.en = ''; st.points.push(a); made++; }
-            if (!st.points.some(function (p) { return p.type === 'FINISH' && p.d > L0 - 30; })) { var b = newPointAt(st, L0, 0, 'FINISH'); b.th = ''; b.en = ''; st.points.push(b); made++; }
+            // a route that ends at a STOP gets no FINISH at its end: the FINISH is before the STOP (the check before export asks for it)
+            if (!st.points.some(function (p) { return (p.type === 'FINISH' && p.d > L0 - 30) || p.type === 'STOP'; })) { var b = newPointAt(st, L0, 0, 'FINISH'); b.th = ''; b.en = ''; st.points.push(b); made++; }
           });
         });
       }).then(function () {
@@ -2391,7 +2419,7 @@
       Promise.all(ids.map(function (id) { return RBP.fromB64(id, pd[id].b64, { w: pd[id].w, h: pd[id].h, t: Date.now() }).catch(function () {}); }))
         .then(function () { phBusy--; apply2(); });
     };
-    var apply2 = function () { fixWords(o); P = o; S.stageId = P.stages[0] ? P.stages[0].id : null; save(); META.dirtySince = null; saveMeta(); renderAll(); fitStage(); toast(t('toast.opened', { name: P.name || fname })); };
+    var apply2 = function () { fixWords(o); var nStop = fixStops(o); if (nStop) setTimeout(function () { toast(t('toast.stopFixed', { n: nStop }), 6000); }, 2500); P = o; S.stageId = P.stages[0] ? P.stages[0].id : null; save(); META.dirtySince = null; saveMeta(); renderAll(); fitStage(); toast(t('toast.opened', { name: P.name || fname })); };
     if (!P.stages.length) return apply();
     ask({ title: t('confirm.replaceTitle'), body: t('confirm.replace', { name: o.name || fname, cur: P.name, n: P.stages.length }), ok: t('confirm.replaceOk'), danger: true }).then(function (ok) { if (ok) apply(); });
   }
@@ -2573,7 +2601,7 @@
         // that does not say which SS gets the stage in front of it ("SS5, SS9 FINISH")
         var ssn = kindOf(st) === 'ss' ? shortSS(st.name) : '';
         var named = false; // the START label already says which SS: no second red tag at the same spot
-        pts(st).filter(RB.isControl).forEach(function (p) {
+        pts(st).filter(function (p) { return RB.isControl(p) && p.type !== 'STOP'; }).forEach(function (p) { // STOP sits next to the FINISH: left off the whole-event map
           var tt = p.code || p.type;
           if (ssn && /^(START|FINISH|STOP)\b/i.test(tt) && !/SS\s*\d/i.test(tt)) tt = ssn + ' ' + tt;
           if (ssn && p.type === 'START') named = true;
@@ -2790,6 +2818,23 @@
   }
   // ---------- Data checks before export: things that make the book wrong without anyone noticing ----------
   // SS numbers that no SS leg has (typo "SS77"), an SS leg without START / FINISH, two STARTs
+  // every SS has a STOP after its FINISH (WRC: outside the SS, a few hundred metres on). The STOP is in the same leg,
+  // or, when the leg was cut at the FINISH, near the start of the next leg in driving order.
+  var STOP_MIN = 100, STOP_MAX = 1000;
+  function checkStop(st, fin, next) {
+    var ps = st.points || [], L0 = lenOf(st), stops = ps.filter(function (p) { return p.type === 'STOP'; }), out = [];
+    if (fin && stops.some(function (p) { return p.d < fin.d - 1; })) out.push(t('chk.stopFirst', { leg: st.name }));
+    if (!fin) return out;
+    var after = stops.filter(function (p) { return p.d > fin.d - 1; }).sort(function (a, b) { return a.d - b.d; })[0], gap = null;
+    if (after) gap = after.d - fin.d;
+    else if (fin.d > L0 - 30 && next) {
+      var nx = (next.points || []).filter(function (p) { return p.type === 'STOP' && p.d <= STOP_MAX * 1.5; }).sort(function (a, b) { return a.d - b.d; })[0];
+      if (nx) gap = (L0 - fin.d) + nx.d;
+    }
+    if (gap === null) out.push(t('chk.noStop', { leg: st.name }));
+    else if (gap < STOP_MIN || gap > STOP_MAX) out.push(t('chk.stopGap', { leg: st.name, m: Math.round(gap), a: STOP_MIN, b: STOP_MAX }));
+    return out;
+  }
   function dataChecks() {
     var legs = P.stages.filter(inBook), out = [], valid = {};
     legs.forEach(function (st) { if (kindOf(st) === 'ss') (String(st.name || '').match(/SS\s*\d+/gi) || []).forEach(function (m) { valid[+m.replace(/\D/g, '')] = 1; }); });
@@ -2802,12 +2847,16 @@
         [p.code, p.place, p.th, p.en].forEach(function (x) { badSS(x).forEach(function (m) { out.push(t('chk.badSSpt', { leg: st.name, no: i + 1, ss: m, list: range })); }); });
       });
     });
-    legs.filter(function (st) { return kindOf(st) === 'ss'; }).forEach(function (st) {
+    var ordered = driveOrder(legs);
+    ordered.forEach(function (st, li) {
+      if (kindOf(st) !== 'ss') return;
       var ps = st.points || [], starts = ps.filter(function (p) { return p.type === 'START'; }).length;
-      var fins = ps.filter(function (p) { return p.type === 'FINISH' || (RB.isControl(p) && /FINISH|STOP/i.test(p.code || '')); }).length;
+      var finList = ps.filter(function (p) { return p.type === 'FINISH' || (RB.isControl(p) && p.type !== 'STOP' && /FINISH/i.test(p.code || '')); }).sort(function (a, b) { return a.d - b.d; });
       if (!starts) out.push(t('chk.noStart', { leg: st.name }));
       if (starts > 1) out.push(t('chk.twoStart', { leg: st.name, n: starts }));
-      if (!fins) out.push(t('chk.noFinish', { leg: st.name }));
+      if (!finList.length) out.push(t('chk.noFinish', { leg: st.name }));
+      if (finList.length > 1) out.push(t('chk.twoFinish', { leg: st.name, n: finList.length }));
+      checkStop(st, finList[0], ordered[li + 1]).forEach(function (m) { out.push(m); });
     });
     return out.filter(function (x, i, a) { return a.indexOf(x) === i; });
   }
@@ -3701,6 +3750,7 @@
   // road shapes are redrawn with the current rules each time the app opens
   P.stages.forEach(function (st) { (st.points || []).forEach(function (p) { if (p.curve === 'gps') refreshShape(st, p); }); });
   applyI18n(); applyTheme(); renderAll(); fitStage();
+  if (fixedStops) setTimeout(function () { toast(t('toast.stopFixed', { n: fixedStops }), 6000); }, 600);
   if (R.startT) toast(t('rec.restored'), 4000);
   else if (CFG.backup && P.stages.length && META.dirtySince && Date.now() - META.dirtySince > 86400000) {
     toast(t('backup.remind'), 15000); $('toast').onclick = function () { $('toast').hidden = true; backupJson(false); };

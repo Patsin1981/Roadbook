@@ -524,7 +524,7 @@
 
   // ---------- Export ----------
   function csvCell(v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-  var CONTROL_TYPES = ['START', 'FINISH', 'TC', 'PC', 'CP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
+  var CONTROL_TYPES = ['START', 'FINISH', 'STOP', 'TC', 'PC', 'CP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
   var ZONE_CODES = { SVCIN: 'SERVICE IN', SVCOUT: 'SERVICE OUT', PFIN: 'PARC FERME IN', PFOUT: 'PARC FERME OUT', RGIN: 'REGROUP IN', RGOUT: 'REGROUP OUT' };
   function isControl(p) { return CONTROL_TYPES.indexOf(p.type) >= 0; }
   function typeLabel(p) {
@@ -534,7 +534,7 @@
   }
   // Suggest next code for a control point: TC0,TC1.. / PC1.. / CP1..
   function suggestCode(points, p) {
-    if (p.type === 'START' || p.type === 'FINISH') return p.type;
+    if (p.type === 'START' || p.type === 'FINISH' || p.type === 'STOP') return p.type;
     if (ZONE_CODES[p.type]) return ZONE_CODES[p.type];
     if (['TC', 'PC', 'CP'].indexOf(p.type) < 0) return '';
     var used = {}, re = new RegExp('^' + p.type + '\\s*(\\d+)', 'i');
