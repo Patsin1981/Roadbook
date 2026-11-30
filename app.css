@@ -386,6 +386,7 @@ body.night #stageSel{background-image:url("data:image/svg+xml,%3Csvg xmlns='http
 .pad-colors button{width:30px;height:30px;min-height:30px;min-width:30px;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #888}
 .pad-colors button[aria-pressed=true]{box-shadow:0 0 0 3px #0050B3}
 .pad-colors[hidden]{display:none}
+#padRtKinds{display:inline-flex}
 /* pen options: small segmented groups (kind / width / dash + arrow) before the colour dots */
 .pad-colors .pad-optg{display:inline-flex;border:1.5px solid var(--ink,#000);border-radius:3px;overflow:hidden}
 .pad-colors .pad-optg button{width:auto;height:36px;min-height:36px;border-radius:0;border:0;border-right:1px solid #bbb;box-shadow:none;padding:0 9px;font-size:14px;background:var(--bg,#fff);color:var(--ink,#000)}

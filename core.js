@@ -351,13 +351,27 @@
   // at the km point. Filled in with close points so it is drawn like a real road shape with tight corners.
   // Returns { pts, at } or null when there is not enough to draw.
   var HAND_STEP = 2.5;
+  // h.rc[i] = 1: corner i is rounded (a bend of up to 12 units each way instead of a sharp corner).
+  // A route drawn by finger or as a curve (h.mode 'free' / 'curve') is already a dense line; it goes through the same path.
+  var HAND_ROUND = 12;
   function handShape(h) {
     if (!h || !h.pts || h.pts.length < 2) return null;
-    var out = [h.pts[0].slice()], at = 0, v = h.at == null ? (h.pts.length > 2 ? 1 : -1) : h.at;
-    for (var i = 1; i < h.pts.length; i++) {
-      var a = h.pts[i - 1], b = h.pts[i], n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / HAND_STEP));
+    var P = h.pts, rc = h.rc || [], nodes = [], v = h.at == null ? (P.length > 2 ? 1 : -1) : h.at;
+    P.forEach(function (V, i) {
+      if (i > 0 && i < P.length - 1 && rc[i]) {
+        var A0 = P[i - 1], B0 = P[i + 1], li = Math.hypot(V[0] - A0[0], V[1] - A0[1]), lo = Math.hypot(B0[0] - V[0], B0[1] - V[1]);
+        var r = Math.min(HAND_ROUND, li * 0.45, lo * 0.45), ui = [(V[0] - A0[0]) / (li || 1), (V[1] - A0[1]) / (li || 1)], uo = [(B0[0] - V[0]) / (lo || 1), (B0[1] - V[1]) / (lo || 1)];
+        var A = [V[0] - ui[0] * r, V[1] - ui[1] * r], B = [V[0] + uo[0] * r, V[1] + uo[1] * r];
+        nodes.push({ p: A });
+        for (var k = 1; k < 6; k++) { var u = k / 6, w = 1 - u; nodes.push({ p: [w * w * A[0] + 2 * w * u * V[0] + u * u * B[0], w * w * A[1] + 2 * w * u * V[1] + u * u * B[1]], v: k === 3 ? i : null }); }
+        nodes.push({ p: B });
+      } else nodes.push({ p: V, v: i });
+    });
+    var out = [nodes[0].p.slice()], at = 0;
+    for (var i = 1; i < nodes.length; i++) {
+      var a = nodes[i - 1].p, b = nodes[i].p, n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / HAND_STEP));
       for (var j = 1; j <= n; j++) out.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
-      if (i === v) at = out.length - 1;
+      if (nodes[i].v === v && v != null) at = out.length - 1;
     }
     if (v < 0 || v >= h.pts.length - 1 || at === 0) at = Math.floor(out.length / 2); // a straight line: km point in the middle
     return { pts: out, at: at };
@@ -442,11 +456,12 @@
   var COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   var f1s = function (v) { return (+v).toFixed(1); };
   // arrow head at the end of a pen line: the line is cut back so its round end does not poke through the tip
-  function strokeHead(p, sw, col) {
-    var n = p.length, E = p[n - 1], L = Math.max(6, sw * 2.4), acc = 0, B = p[0];
+  // big = the thick pen: the same head as the app's own arrow (17 long, 12 each side), so a drawn route matches
+  function strokeHead(p, sw, col, big) {
+    var n = p.length, E = p[n - 1], L = big ? 17 : Math.max(6, sw * 2.4), acc = 0, B = p[0];
     for (var i = n - 2; i >= 0; i--) { acc += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); B = p[i]; if (acc >= L * 0.8) break; }
     var ux = E[0] - B[0], uy = E[1] - B[1], l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
-    var hw = L * 0.55, bx = E[0] - ux * L, by = E[1] - uy * L, cut = L * 0.7;
+    var hw = big ? 12 : L * 0.55, bx = E[0] - ux * L, by = E[1] - uy * L, cut = L * 0.7;
     var q = p.filter(function (v, k) { return k < n - 1 && Math.hypot(v[0] - E[0], v[1] - E[1]) > cut; });
     q.push([E[0] - ux * cut, E[1] - uy * cut]);
     return { p: q, svg: '<path d="M' + f1s(E[0]) + ',' + f1s(E[1]) + ' L' + f1s(bx - uy * hw) + ',' + f1s(by + ux * hw) + ' L' + f1s(bx + uy * hw) + ',' + f1s(by - ux * hw) + ' Z" fill="' + col + '"/>' };
@@ -456,7 +471,7 @@
       var sw = s.w === 'k' ? +wk : s.w === 'm' ? (+wn + +wk) / 2 : +wn, da = '', col = s.c && COLOR_RE.test(s.c) ? s.c : ink, pts = s.p, head = '';
       // dashed (d: 1): short dashes, small gaps (the round ends make each dash look 1 line-width longer)
       if (s.d) da = ' stroke-dasharray="' + (sw * 0.6).toFixed(1) + ' ' + (sw * 1.6).toFixed(1) + '"';
-      if (s.a && pts && pts.length > 1) { var h = strokeHead(pts, sw, col); pts = h.p; head = h.svg; }
+      if (s.a && pts && pts.length > 1) { var h = strokeHead(pts, sw, col, s.w === 'k'); pts = h.p; head = h.svg; }
       return '<path d="' + strokePath(pts) + '" fill="none" stroke="' + col + '" stroke-width="' + f1s(sw) + '" stroke-linecap="round" stroke-linejoin="round"' + da + '/>' + head;
     }).join('');
   }

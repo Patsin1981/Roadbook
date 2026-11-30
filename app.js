@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.17.0';
+  var APP_VER = '2.18.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -1158,6 +1158,29 @@
     if (g > 90) g -= 180; if (g <= -90) g += 180;
     k.x = padClamp(best.q[0]); k.y = padClamp(best.q[1]); if (g) k.r = g;
   }
+  function padRouteKind() { return CFG.routeKind || 'line'; }
+  function padNearPt(pts, p) { var bi = 0, bd = 1e9; pts.forEach(function (v, i) { var d = Math.hypot(v[0] - p[0], v[1] - p[1]); if (d < bd) { bd = d; bi = i; } }); return { i: bi, d: bd }; }
+  // distance point of a drawn route: where it passes closest to the middle of the box (where the usual junction is), unless set by hand
+  function padAutoKm(h) { if (h.atSet || h.pts.length < 3) return; h.at = Math.max(1, Math.min(h.pts.length - 2, padNearPt(h.pts, [0, 0]).i)); }
+  // finger line → smooth route: drop jitter, round off three times (Chaikin), points every 4 units; the ends stay where the finger was
+  function padSmooth(raw) {
+    var p = padThin(raw, 1.4);
+    for (var it = 0; it < 3 && p.length > 2; it++) {
+      var q = [p[0]];
+      for (var i = 0; i < p.length - 1; i++) { var a = p[i], b = p[i + 1]; q.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]); }
+      q.push(p[p.length - 1]); p = q;
+    }
+    var out = [p[0]], acc = 0;
+    for (var k = 1; k < p.length; k++) { acc += Math.hypot(p[k][0] - p[k - 1][0], p[k][1] - p[k - 1][1]); if (acc >= 4 || k === p.length - 1) { out.push(p[k]); acc = 0; } }
+    return out.map(function (v) { return [+v[0].toFixed(1), +v[1].toFixed(1)]; });
+  }
+  // the route while it is being drawn (and when the finger lifts): replaces PD.hand, keeping the side roads
+  function padRouteDraft(mv, fin) {
+    var side = mv.prev && mv.prev.side ? mv.prev.side : [], h;
+    if (mv.draw === 'free') h = { mode: 'free', pts: fin ? padSmooth(mv.raw) : mv.raw.slice(), side: side };
+    else { var a = mv.raw[0], b = mv.raw[1] || a; h = { mode: 'curve', cv: { a: a, b: b, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }, side: side }; h.pts = padCurvePts(h.cv); }
+    padAutoKm(h); PD.hand = h; PD.rsel = -1;
+  }
   function padKmCorner() { var h = PD.hand; return !h ? -1 : h.at != null ? h.at : h.pts.length > 2 ? 1 : -1; }
   // The real ground under the tulip, turned the same way: the box sits where the tulip's lines meet and the way
   // in points down to the start dot. A "real road" tulip uses its own fit to the GPS line, so it lines up exactly;
@@ -1225,16 +1248,23 @@
     $('padSyms').hidden = $('padStkCtl').hidden = PD.tool !== 'stk';
     $('padRtCtl').hidden = PD.tool !== 'route' && PD.tool !== 'side';
     $('padColors').hidden = PD.tool !== 'pen';
-    $('padRtHint').textContent = t(PD.tool === 'side' ? 'pad.sideHint' : 'pad.routeHint');
+    var rk = padRouteKind();
+    $('padRtHint').textContent = t(PD.tool === 'side' ? 'pad.sideHint' : rk === 'free' ? 'pad.routeFree' : rk === 'curve' ? 'pad.routeCurve' : 'pad.routeHint');
+    $('padRtKinds').hidden = PD.tool !== 'route';
+    $('padRtKinds').innerHTML = '<span class="pad-optg">' + [['free', 'pad.kFree'], ['line', 'pad.kLine'], ['curve', 'pad.kCurve']].map(function (k) {
+      return '<button type="button" data-rk="' + k[0] + '" aria-pressed="' + (rk === k[0]) + '">' + t(k[1]) + '</button>'; }).join('') + '</span>';
     $('padSyms').querySelectorAll('[data-pstk]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.pstk === PD.stamp); });
   }
   function padRender() {
     var w = RB.lineW(), list = PD.cur ? PD.strokes.concat([PD.cur]) : PD.strokes, on = PD.tool === 'stk' && PD.stk[PD.sel];
     $('padSvg').innerHTML = RB.stkSVG(PD.stk, { interactive: true, sel: on ? PD.sel : -1 }) + RB.strokesSVG(list, '#000', Math.max(1.6, w * 0.5).toFixed(1), w.toFixed(1)) + padHandMarks();
     var h = PD.hand, rt = PD.tool === 'route', sdOn = PD.tool === 'side' && h && h.side && h.side[PD.ssel];
+    var dense = h && (h.mode === 'free' || h.mode === 'curve'), inner = h && !dense && PD.rsel > 0 && PD.rsel < h.pts.length - 1;
     $('padRtBtns').hidden = !rt || !h || !h.pts.length;
-    $('padRtBtns').querySelector('[data-rkm]').hidden = !(h && PD.rsel > 0 && PD.rsel < h.pts.length - 1);
-    $('padRtBtns').querySelector('[data-rdel]').hidden = !(h && PD.rsel >= 0);
+    $('padRtBtns').querySelector('[data-rkm]').hidden = !inner;
+    $('padRtBtns').querySelector('[data-rround]').hidden = !inner;
+    if (inner) $('padRtBtns').querySelector('[data-rround]').setAttribute('aria-pressed', !!(h.rc && h.rc[PD.rsel]));
+    $('padRtBtns').querySelector('[data-rdel]').hidden = !(h && !dense && PD.rsel >= 0);
     $('padSdBtns').hidden = !sdOn;
     if (sdOn) $('padSdBtns').querySelectorAll('[data-sst]').forEach(function (b) { var sd = h.side[PD.ssel]; b.setAttribute('aria-pressed', b.dataset.sst === (sd.gravel ? 'gravel' : sd.major ? 'major' : 'minor')); });
     // the adjust buttons show only while a piece is picked; turning and mirroring are for symbols, not name boards
@@ -1250,6 +1280,13 @@
     if (PD.tool === 'route') {
       if (h.pts.length > 1) s += '<polyline points="' + h.pts.map(function (v) { return f(v[0]) + ',' + f(v[1]); }).join(' ') + '" fill="none" stroke="#0050B3" stroke-width="0.6" stroke-dasharray="1.5 1.5"/>';
       var km = padKmCorner();
+      if (h.mode === 'free' || h.mode === 'curve') {
+        var ends = [0, h.pts.length - 1];
+        ends.forEach(function (i) { var v = h.pts[i]; s += '<circle cx="' + f(v[0]) + '" cy="' + f(v[1]) + '" r="2.4" fill="#fff" stroke="#0050B3" stroke-width="0.9"/>'; });
+        if (h.mode === 'curve' && h.cv) s += '<circle cx="' + f(h.cv.m[0]) + '" cy="' + f(h.cv.m[1]) + '" r="3.2" fill="#0050B3" stroke="#0050B3" stroke-width="0.9"/>';
+        if (km > 0) { var kv = h.pts[km]; s += '<rect x="' + f(kv[0] - 2.6) + '" y="' + f(kv[1] - 2.6) + '" width="5.2" height="5.2" fill="#fff" stroke="#0050B3" stroke-width="0.9"/>'; }
+        return s;
+      }
       h.pts.forEach(function (v, i) {
         var fill = i === PD.rsel ? '#0050B3' : '#fff';
         s += i === km ? '<rect x="' + f(v[0] - 2.6) + '" y="' + f(v[1] - 2.6) + '" width="5.2" height="5.2" fill="' + fill + '" stroke="#0050B3" stroke-width="0.9"/>'
@@ -1323,12 +1360,24 @@
       var p = padPt(e);
       if (PD.tool === 'erase') return erase(p);
       if (PD.tool === 'route') {
+        var rk = padRouteKind(), hh = PD.hand, isDense = hh && (hh.mode === 'free' || hh.mode === 'curve');
+        if (isDense) {
+          // a route drawn by finger / as a curve: drag the bend handle, tap on the line to move the distance point,
+          // anywhere else starts the route again (side roads stay)
+          if (hh.mode === 'curve' && hh.cv && Math.hypot(p[0] - hh.cv.m[0], p[1] - hh.cv.m[1]) < 5) { mv = { bend: true, kept: false }; return; }
+          var near = padNearPt(hh.pts, p);
+          if (near.d < 3.5) { padKeep(); hh.at = Math.max(1, Math.min(hh.pts.length - 2, near.i)); hh.atSet = 1; mv = null; padBgDraw(); padRender(); return; }
+        }
+        if (rk !== 'line' || isDense) {
+          if (rk === 'line') { padKeep(); PD.hand = { pts: [], side: hh ? hh.side || [] : [] }; }
+          else { mv = { draw: rk, raw: [[padClamp(p[0]), padClamp(p[1])]], prev: hh, kept: false }; return; }
+        }
         // on a corner: pick it and drag; elsewhere: a new corner at the end (the first tap is the start dot)
         if (!PD.hand) PD.hand = { pts: [], side: [] };
         var h = PD.hand, vi = padVertHit(p);
         if (vi >= 0) { PD.rsel = vi; mv = { v: vi, kept: false }; }
         else {
-          padKeep(); h.pts.push(h.pts.length ? padSnap(h.pts[h.pts.length - 1], p) : [padClamp(p[0]), padClamp(p[1])]);
+          padKeep(); h.pts.push(h.pts.length ? padSnap(h.pts[h.pts.length - 1], p) : [padClamp(p[0]), padClamp(p[1])]); if (h.rc) h.rc.push(0);
           PD.rsel = h.pts.length - 1; mv = { v: PD.rsel, kept: true };
         }
         padBgDraw(); padRender(); return;
@@ -1372,6 +1421,13 @@
       if (!PD || !down) return;
       var p = padPt(e);
       if (PD.tool === 'erase') return erase(p);
+      if (PD.tool === 'route' && mv && (mv.draw || mv.bend)) {
+        var q0 = [padClamp(p[0]), padClamp(p[1])];
+        if (mv.bend) { if (!mv.kept) { padKeep(); mv.kept = true; } PD.hand.cv.m = q0; PD.hand.pts = padCurvePts(PD.hand.cv); padAutoKm(PD.hand); }
+        else if (mv.draw === 'free') { var lr = mv.raw[mv.raw.length - 1]; if (Math.hypot(q0[0] - lr[0], q0[1] - lr[1]) < 0.8) return; mv.raw.push(q0); padRouteDraft(mv); }
+        else { mv.raw[1] = q0; padRouteDraft(mv); }
+        padBgDraw(); padRender(); return;
+      }
       if (PD.tool === 'route' && mv && PD.hand) {
         var hp = PD.hand.pts; if (!mv.kept) { padKeep(); mv.kept = true; }
         hp[mv.v] = mv.v ? padSnap(hp[mv.v - 1], p) : [padClamp(p[0]), padClamp(p[1])];
@@ -1400,6 +1456,12 @@
     var up = function () {
       if (!PD || !down) return;
       down = false;
+      if (PD.tool === 'route' && mv && mv.draw) {
+        var ok = mv.draw === 'free' ? mv.raw.length > 3 : mv.raw[1] && Math.hypot(mv.raw[1][0] - mv.raw[0][0], mv.raw[1][1] - mv.raw[0][1]) > 8;
+        if (ok) { var keepH = PD.hand; PD.hand = mv.prev; padKeep(); PD.hand = keepH; padRouteDraft(mv, true); }
+        else PD.hand = mv.prev;
+        mv = null; padBgDraw(); padRender(); return;
+      }
       if (PD.tool === 'side' && mv && PD.hand && PD.hand.side[mv.s]) {
         var q2 = PD.hand.side[mv.s].p;
         if (Math.hypot(q2[1][0] - q2[0][0], q2[1][1] - q2[0][1]) < 4) { PD.hand.side.splice(mv.s, 1); PD.hist.pop(); PD.ssel = -1; padBgDraw(); padRender(); }
@@ -1477,13 +1539,18 @@
     $('padClear').onclick = function () {
       if (PD && (PD.strokes.length || PD.stk.length || PD.hand)) { padKeep(); PD.strokes = []; PD.stk = []; PD.hand = null; PD.sel = PD.rsel = PD.ssel = -1; padBgDraw(); padRender(); }
     };
+    $('padRtKinds').onclick = function (e) {
+      var b = e.target.closest('[data-rk]'); if (!b || !PD) return;
+      CFG.routeKind = b.dataset.rk; saveCfg(); PD.rsel = -1; padTools(); padRender();
+    };
     $('padRtBtns').onclick = function (e) {
       var b = e.target.closest('button'), h = PD && PD.hand; if (!b || !h) return;
       padKeep();
       if (b.dataset.rclr) { PD.hand = null; PD.rsel = PD.ssel = -1; }
+      else if (b.dataset.rround && PD.rsel > 0) { h.rc = h.rc || h.pts.map(function () { return 0; }); h.rc[PD.rsel] = h.rc[PD.rsel] ? 0 : 1; }
       else if (b.dataset.rkm && PD.rsel > 0) h.at = PD.rsel;
       else if (b.dataset.rdel && h.pts[PD.rsel]) {
-        h.pts.splice(PD.rsel, 1);
+        h.pts.splice(PD.rsel, 1); if (h.rc) h.rc.splice(PD.rsel, 1);
         if (h.at != null) { if (h.at === PD.rsel) delete h.at; else if (h.at > PD.rsel) h.at--; }
         PD.rsel = -1; if (!h.pts.length) PD.hand = null;
       }
