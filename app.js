@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.12.0';
+  var APP_VER = '2.12.1';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -29,7 +29,7 @@
     lang: null, night: 'off', navDec: 2, alerts: [300, 100, 50], sound: true, vib: true, map: true, rec: true,
     offRoute: 40, navAcc: 50, recAcc: 30, markFx: true, layer: 'osm', drawSnap: true,
     clockOffset: 0, tsdFmt: 's', partial: 'point', hold: true, backup: true,
-    paper: 'A5', coordFmt: 'ddm', xlPhotos: true, refMark: true, lineW: '4.5', xlLang: 'both', xlPageNo: 'off', xlFont: 'large', splitM: 200, curve: 'sharp', navApp: 'gmaps',
+    paper: 'A5', coordFmt: 'ddm', xlPhotos: true, refMark: true, lineW: '4.5', xlLang: 'both', xlPageNo: 'off', xlFont: 'large', splitBox: 0, curve: 'sharp', navApp: 'gmaps',
     theme: 'royal'
   };
   var CFG = (function () {
@@ -3404,7 +3404,7 @@
         rowH(t('set.xlLang'), segH('xlLang', [['both', t('xlLang.both')], ['th', 'ไทย'], ['en', 'English']])) +
         rowH(t('set.xlFont'), segH('xlFont', [['normal', t('xlFont.normal')], ['large', t('xlFont.large')], ['xl', t('xlFont.xl')]])) +
         rowH(t('set.xlPageNo'), segH('xlPageNo', [['off', t('xlPageNo.off')], ['on', t('xlPageNo.on')]])) +
-        rowH(t('set.splitM'), segH('splitM', [['0', t('splitM.off')], ['100', '≤ 100 m'], ['200', '≤ 200 m']])) +
+        rowH(t('set.splitM'), segH('splitBox', [['0', t('splitM.off')], ['50', '≤ 50 m'], ['100', '≤ 100 m'], ['200', '≤ 200 m']])) +
         chkH('refMark', t('set.refMark')) + chkH('xlPhotos', t('set.xlPhotos')),
         '<button type="button" id="sSaveDrive">' + t('set.saveDrive') + '</button>',
         t('set.docsNote')) +

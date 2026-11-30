@@ -111,9 +111,9 @@
   function kmTxt(v, cfg) { return v.toFixed(cfg.navDec === 3 ? 3 : 2) + ' km'; }
 
   // ---- shared with the PDF book (book-pdf.js) ----
-  // boxes of the book: two instructions closer than cfg.splitM (default 200 m) share one box, split by a
+  // boxes of the book: two instructions closer than cfg.splitBox (off by default since v2.12.1: it merged too many boxes) share one box, split by a
   // diagonal line (WRC). Controls (TC, START, FINISH…) always get a box of their own.
-  function splitLimit(cfg) { var m = cfg.splitM == null ? 200 : +cfg.splitM; return m > 0 ? m : 0; }
+  function splitLimit(cfg) { var m = +cfg.splitBox || 0; return m > 0 ? m : 0; }
   function boxes(ps, f, cfg, isControl) {
     var lim = splitLimit(cfg), out = [];
     var ok = function (p) { return !isControl(p) && p.type !== 'START' && p.type !== 'FINISH'; };
