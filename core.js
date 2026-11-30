@@ -438,9 +438,11 @@
     for (var i = 1; i < p.length - 1; i++) d += ' Q' + f(p[i][0]) + ',' + f(p[i][1]) + ' ' + f((p[i][0] + p[i + 1][0]) / 2) + ',' + f((p[i][1] + p[i + 1][1]) / 2);
     return d + ' L' + f(p[p.length - 1][0]) + ',' + f(p[p.length - 1][1]);
   }
+  // pen lines: [{w: 'n' thin | 'k' thick, c: '#rrggbb' colour (none = ink), p: [[x,y]...]}]
+  var COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   function strokesSVG(list, ink, wn, wk) {
     return (list || []).map(function (s) {
-      return '<path d="' + strokePath(s.p) + '" fill="none" stroke="' + ink + '" stroke-width="' + (s.w === 'k' ? wk : wn) + '" stroke-linecap="round" stroke-linejoin="round"/>';
+      return '<path d="' + strokePath(s.p) + '" fill="none" stroke="' + (s.c && COLOR_RE.test(s.c) ? s.c : ink) + '" stroke-width="' + (s.w === 'k' ? wk : wn) + '" stroke-linecap="round" stroke-linejoin="round"/>';
     }).join('');
   }
   // the user's own symbols (drawn once, kept in the project), used like the built-in signs
