@@ -438,14 +438,26 @@
     for (var i = 1; i < p.length - 1; i++) d += ' Q' + f(p[i][0]) + ',' + f(p[i][1]) + ' ' + f((p[i][0] + p[i + 1][0]) / 2) + ',' + f((p[i][1] + p[i + 1][1]) / 2);
     return d + ' L' + f(p[p.length - 1][0]) + ',' + f(p[p.length - 1][1]);
   }
-  // pen lines: [{w: 'n' thin | 'k' thick, c: '#rrggbb' colour (none = ink), d: 1 dashed, p: [[x,y]...]}]
+  // pen lines: [{w: 'n' thin | 'm' medium | 'k' thick, c: '#rrggbb' colour (none = ink), d: 1 dashed, a: 1 arrow head at the end, p: [[x,y]...]}]
   var COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+  var f1s = function (v) { return (+v).toFixed(1); };
+  // arrow head at the end of a pen line: the line is cut back so its round end does not poke through the tip
+  function strokeHead(p, sw, col) {
+    var n = p.length, E = p[n - 1], L = Math.max(6, sw * 2.4), acc = 0, B = p[0];
+    for (var i = n - 2; i >= 0; i--) { acc += Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); B = p[i]; if (acc >= L * 0.8) break; }
+    var ux = E[0] - B[0], uy = E[1] - B[1], l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
+    var hw = L * 0.55, bx = E[0] - ux * L, by = E[1] - uy * L, cut = L * 0.7;
+    var q = p.filter(function (v, k) { return k < n - 1 && Math.hypot(v[0] - E[0], v[1] - E[1]) > cut; });
+    q.push([E[0] - ux * cut, E[1] - uy * cut]);
+    return { p: q, svg: '<path d="M' + f1s(E[0]) + ',' + f1s(E[1]) + ' L' + f1s(bx - uy * hw) + ',' + f1s(by + ux * hw) + ' L' + f1s(bx + uy * hw) + ',' + f1s(by - ux * hw) + ' Z" fill="' + col + '"/>' };
+  }
   function strokesSVG(list, ink, wn, wk) {
     return (list || []).map(function (s) {
-      var sw = s.w === 'k' ? wk : wn, da = '';
-      // dashed (d: 1), e.g. a dirt side road drawn by hand; the gap is wider than the line so the round ends do not close it
-      if (s.d) da = ' stroke-dasharray="' + (sw * 1.2).toFixed(1) + ' ' + (sw * 2.1).toFixed(1) + '"';
-      return '<path d="' + strokePath(s.p) + '" fill="none" stroke="' + (s.c && COLOR_RE.test(s.c) ? s.c : ink) + '" stroke-width="' + sw + '" stroke-linecap="round" stroke-linejoin="round"' + da + '/>';
+      var sw = s.w === 'k' ? +wk : s.w === 'm' ? (+wn + +wk) / 2 : +wn, da = '', col = s.c && COLOR_RE.test(s.c) ? s.c : ink, pts = s.p, head = '';
+      // dashed (d: 1): short dashes, small gaps (the round ends make each dash look 1 line-width longer)
+      if (s.d) da = ' stroke-dasharray="' + (sw * 0.6).toFixed(1) + ' ' + (sw * 1.6).toFixed(1) + '"';
+      if (s.a && pts && pts.length > 1) { var h = strokeHead(pts, sw, col); pts = h.p; head = h.svg; }
+      return '<path d="' + strokePath(pts) + '" fill="none" stroke="' + col + '" stroke-width="' + f1s(sw) + '" stroke-linecap="round" stroke-linejoin="round"' + da + '/>' + head;
     }).join('');
   }
   // the user's own symbols (drawn once, kept in the project), used like the built-in signs

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.16.0';
+  var APP_VER = '2.17.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -1056,23 +1056,39 @@
   // so they come out on screen, in the Excel roadbook and in exported pictures, and survive re-exports.
   // Symbols stamped on in this screen go to the same list as "things in the tulip" (D.stk = [{id, x, y, s, r, f}]),
   // so they stay separate pieces: move, resize, turn or delete them any time, here or in the point dialog.
-  var PD = null, padPen = 'n'; // the pen last used is offered first next time
+  var PD = null;
   var PAD_STK_MIN = 6, PAD_STK_MAX = 60, PAD_RECENT = 8, PAD_EDGE = 48;
   // A route drawn by hand (tools "เส้นทาง" / "ถนนแยก") is kept as D.hand = { pts: corners, at: km corner, side: [{p, major, gravel}], prev: arrow style before }
   // and shown when D.curve = 'hand'; core.js turns it into a road shape, so side roads, leader and exports work as for a GPS shape.
   var PAD_SNAP = 15, PAD_GRAB = 4.5;
   // pen colours for hand lines (black = no colour stored, drawn in the tulip's ink); kept for next time in CFG.padColor
   var PAD_COLORS = [['#000000', 'pad.cBlack'], ['#D0021B', 'pad.cRed'], ['#1565C0', 'pad.cBlue'], ['#0B8A3A', 'pad.cGreen'], ['#8B5A2B', 'pad.cBrown'], ['#F28C00', 'pad.cOrange']];
+  // pen options (kept for next time in CFG): kind free / straight / curve, width thin / medium / thick, dashed, arrow head, colour
+  function padPenKind() { return CFG.penKind || 'free'; }
   function padColorsFill() {
     var cur = CFG.padColor || '#000000';
-    $('padColors').innerHTML = PAD_COLORS.map(function (c) {
-      return '<button type="button" data-pcol="' + c[0] + '" style="background:' + c[0] + '" title="' + t(c[1]) + '" aria-label="' + t(c[1]) + '" aria-pressed="' + (c[0] === cur) + '"></button>';
-    }).join('') + '<button type="button" class="pad-dash" data-pdash="1" aria-pressed="' + !!CFG.padDash + '">- - ' + t('pad.dash') + '</button>';
+    var opt = function (key, val, on, label) { return '<button type="button" data-popt="' + key + '" data-pv="' + val + '" aria-pressed="' + on + '">' + label + '</button>'; };
+    var g = function (h) { return '<span class="pad-optg">' + h + '</span>'; };
+    $('padColors').innerHTML =
+      g(opt('kind', 'free', padPenKind() === 'free', t('pad.kFree')) + opt('kind', 'line', padPenKind() === 'line', t('pad.kLine')) + opt('kind', 'curve', padPenKind() === 'curve', t('pad.kCurve'))) +
+      g(opt('w', 'n', (CFG.penW || 'n') === 'n', t('pad.wN')) + opt('w', 'm', CFG.penW === 'm', t('pad.wM')) + opt('w', 'k', CFG.penW === 'k', t('pad.wK'))) +
+      g(opt('dash', 1, !!CFG.padDash, t('pad.dashS')) + opt('arrow', 1, !!CFG.penArrow, t('pad.arrowS'))) +
+      PAD_COLORS.map(function (c) {
+        return '<button type="button" data-pcol="' + c[0] + '" style="background:' + c[0] + '" title="' + t(c[1]) + '" aria-label="' + t(c[1]) + '" aria-pressed="' + (c[0] === cur) + '"></button>';
+      }).join('');
   }
+  // the curve being drawn: a quadratic from a to b bent through the middle point m; its three handles stay until another line starts
+  var PAD_CURVE_N = 16;
+  function padCurvePts(ce) {
+    var a = ce.a, b = ce.b, c = [2 * ce.m[0] - (a[0] + b[0]) / 2, 2 * ce.m[1] - (a[1] + b[1]) / 2], out = [];
+    for (var i = 0; i <= PAD_CURVE_N; i++) { var u = i / PAD_CURVE_N, v = 1 - u; out.push([+(v * v * a[0] + 2 * v * u * c[0] + u * u * b[0]).toFixed(1), +(v * v * a[1] + 2 * v * u * c[1] + u * u * b[1]).toFixed(1)]); }
+    return out;
+  }
+  function padCurveLive() { return PD.cedit && PD.strokes.indexOf(PD.cedit.s) >= 0 ? PD.cedit : null; }
   function padOpen(tool) {
     if (!D) return;
     PD = { strokes: JSON.parse(JSON.stringify(D.draw || [])), stk: JSON.parse(JSON.stringify(D.stk || [])), hand: D.hand ? JSON.parse(JSON.stringify(D.hand)) : null,
-      hist: [], tool: typeof tool === 'string' ? tool : padPen, pen: padPen, cur: null, changed: false, sel: -1, stamp: null, rsel: -1, ssel: -1 };
+      hist: [], tool: typeof tool === 'string' ? tool : 'pen', cur: null, cedit: null, changed: false, sel: -1, stamp: null, rsel: -1, ssel: -1 };
     $('pad').showModal(); padSymsFill(); padColorsFill(); padTools(); padSize(); padRender();
   }
   // the symbol bar: recently stamped, the user's own, then the built-in ones by group (landmarks first: most used when drawing)
@@ -1208,6 +1224,7 @@
     $('padSvg').classList.toggle('stk', PD.tool === 'stk');
     $('padSyms').hidden = $('padStkCtl').hidden = PD.tool !== 'stk';
     $('padRtCtl').hidden = PD.tool !== 'route' && PD.tool !== 'side';
+    $('padColors').hidden = PD.tool !== 'pen';
     $('padRtHint').textContent = t(PD.tool === 'side' ? 'pad.sideHint' : 'pad.routeHint');
     $('padSyms').querySelectorAll('[data-pstk]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.pstk === PD.stamp); });
   }
@@ -1226,7 +1243,10 @@
   }
   // handles for the route corners (square = distance point, filled = picked) and the picked side road; never printed
   function padHandMarks() {
-    var h = PD.hand, s = '', f = function (v) { return (+v).toFixed(1); }; if (!h) return '';
+    var h = PD.hand, s = '', f = function (v) { return (+v).toFixed(1); };
+    var ce = PD.tool === 'pen' && padCurveLive();
+    if (ce) [ce.a, ce.m, ce.b].forEach(function (v, i) { s += '<circle cx="' + f(v[0]) + '" cy="' + f(v[1]) + '" r="' + (i === 1 ? 3.2 : 2.4) + '" fill="' + (i === 1 ? '#0050B3' : '#fff') + '" stroke="#0050B3" stroke-width="0.9"/>'; });
+    if (!h) return s;
     if (PD.tool === 'route') {
       if (h.pts.length > 1) s += '<polyline points="' + h.pts.map(function (v) { return f(v[0]) + ',' + f(v[1]); }).join(' ') + '" fill="none" stroke="#0050B3" stroke-width="0.6" stroke-dasharray="1.5 1.5"/>';
       var km = padKmCorner();
@@ -1333,10 +1353,19 @@
         } else { PD.sel = -1; mv = null; toast(t('pad.stkPick')); }
         padRender(); return;
       }
-      PD.cur = { w: PD.tool === 'line' ? PD.pen : PD.tool, p: [p] };
+      if (PD.tool !== 'pen') return;
+      // a curve being bent: its handles (ends, middle) can be dragged; anywhere else starts a new line
+      var ce = padCurveLive();
+      if (ce) {
+        var hk = ['a', 'm', 'b'].filter(function (k) { return Math.hypot(p[0] - ce[k][0], p[1] - ce[k][1]) < 5; })[0];
+        if (hk) { mv = { ch: hk, kept: false }; return; }
+      }
+      PD.cedit = null;
+      PD.cur = { w: CFG.penW || 'n', p: [p] };
       if (CFG.padColor && CFG.padColor !== '#000000') PD.cur.c = CFG.padColor;
       if (CFG.padDash) PD.cur.d = 1;
-      if (PD.tool === 'line') PD.cur.p.push(p);
+      if (CFG.penArrow) PD.cur.a = 1;
+      if (padPenKind() !== 'free') PD.cur.p.push(p);
       padRender();
     });
     svg.addEventListener('pointermove', function (e) {
@@ -1356,8 +1385,15 @@
         if (!mv.kept) { padKeep(); mv.kept = true; } // one undo step per drag
         k.x = padClamp(p[0] + mv.dx); k.y = padClamp(p[1] + mv.dy); padRender(); return;
       }
+      if (PD.tool === 'pen' && mv && mv.ch && padCurveLive()) {
+        var ce2 = PD.cedit; if (!mv.kept) { padKeep(); mv.kept = true; ce2 = PD.cedit; }
+        if (mv.ch === 'm') ce2.m = [padClamp(p[0]), padClamp(p[1])];
+        else { var mid0 = [(ce2.a[0] + ce2.b[0]) / 2, (ce2.a[1] + ce2.b[1]) / 2]; ce2[mv.ch] = [padClamp(p[0]), padClamp(p[1])]; // an end moves: the bend moves with the middle of the line
+          var mid1 = [(ce2.a[0] + ce2.b[0]) / 2, (ce2.a[1] + ce2.b[1]) / 2]; ce2.m = [ce2.m[0] + mid1[0] - mid0[0], ce2.m[1] + mid1[1] - mid0[1]]; }
+        ce2.s.p = padCurvePts(ce2); padRender(); return;
+      }
       if (!PD.cur) return;
-      if (PD.tool === 'line') PD.cur.p[1] = p;
+      if (padPenKind() !== 'free') PD.cur.p[1] = p;
       else { var l = PD.cur.p[PD.cur.p.length - 1]; if (Math.hypot(p[0] - l[0], p[1] - l[1]) < 0.8) return; PD.cur.p.push(p); }
       padRender();
     });
@@ -1370,9 +1406,12 @@
       }
       mv = null;
       if (PD.cur) {
-        var c = PD.cur; PD.cur = null;
-        if (PD.tool !== 'line') c.p = padThin(c.p, 0.35);
-        if (PD.tool !== 'line' || Math.hypot(c.p[1][0] - c.p[0][0], c.p[1][1] - c.p[0][1]) > 1) { padKeep(); PD.strokes.push(c); }
+        var c = PD.cur, kind = padPenKind(); PD.cur = null;
+        if (kind === 'free') c.p = padThin(c.p, 0.35);
+        if (kind === 'free' || Math.hypot(c.p[1][0] - c.p[0][0], c.p[1][1] - c.p[0][1]) > 1) {
+          padKeep(); PD.strokes.push(c);
+          if (kind === 'curve') { PD.cedit = { s: c, a: c.p[0], b: c.p[1], m: [(c.p[0][0] + c.p[1][0]) / 2, (c.p[0][1] + c.p[1][1]) / 2] }; c.p = padCurvePts(PD.cedit); }
+        }
         padRender();
       }
     };
@@ -1385,22 +1424,31 @@
     $('padTool').onclick = function (e) {
       var b = e.target.closest('[data-tool]'); if (!b || !PD) return;
       var was = PD.tool;
-      PD.tool = b.dataset.tool; if (PD.tool === 'n' || PD.tool === 'k') PD.pen = padPen = PD.tool;
+      PD.tool = b.dataset.tool; PD.cedit = null;
       padTools(); padRender();
-      var rows = function (x) { return x === 'stk' ? 's' : x === 'route' || x === 'side' ? 'r' : ''; };
+      var rows = function (x) { return x === 'stk' ? 's' : x === 'route' || x === 'side' ? 'r' : x === 'pen' ? 'p' : ''; };
       if (rows(was) !== rows(PD.tool)) padSize(); // the symbol bar / route buttons take room from the box
     };
     // notebook: the normal mouse wheel scrolls the symbol bar sideways
     $('padSyms').addEventListener('wheel', function (e) { if (!e.deltaX && e.deltaY) { e.preventDefault(); this.scrollLeft += e.deltaY; } }, { passive: false });
     // picking a colour also picks the pen again when another tool was in use
+    // pen options: kind / width are one-of; dashed and arrow head are on/off; a colour dot picks the colour.
+    // A curve still being bent takes the new width / colour / dash / arrow too.
     $('padColors').onclick = function (e) {
-      var b = e.target.closest('[data-pcol],[data-pdash]'); if (!b || !PD) return;
-      if (b.dataset.pdash) CFG.padDash = !CFG.padDash; else CFG.padColor = b.dataset.pcol; // dashed is an on/off switch for the pen, like the colour
-      saveCfg(); padColorsFill();
-      if (['n', 'k', 'line'].indexOf(PD.tool) < 0) {
-        var was = PD.tool; PD.tool = PD.pen; padTools(); padRender();
-        if (was === 'stk' || was === 'route' || was === 'side') padSize();
+      var b = e.target.closest('[data-pcol],[data-popt]'); if (!b || !PD) return;
+      var k = b.dataset.popt, ce = padCurveLive();
+      if (b.dataset.pcol) CFG.padColor = b.dataset.pcol;
+      else if (k === 'kind') { CFG.penKind = b.dataset.pv; if (CFG.penKind === 'curve') toast(t('pad.curveHint'), 4500); }
+      else if (k === 'w') CFG.penW = b.dataset.pv;
+      else if (k === 'dash') CFG.padDash = !CFG.padDash;
+      else if (k === 'arrow') CFG.penArrow = !CFG.penArrow;
+      if (ce && k !== 'kind') {
+        padKeep(); ce = PD.cedit; var s2 = ce.s;
+        s2.w = CFG.penW || 'n'; if (CFG.padColor && CFG.padColor !== '#000000') s2.c = CFG.padColor; else delete s2.c;
+        if (CFG.padDash) s2.d = 1; else delete s2.d; if (CFG.penArrow) s2.a = 1; else delete s2.a;
       }
+      if (k === 'kind') PD.cedit = null;
+      saveCfg(); padColorsFill(); padRender();
     };
     $('padSyms').onclick = function (e) {
       var b = e.target.closest('[data-pstk]'); if (!b || !PD) return;
@@ -1475,7 +1523,7 @@
         var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
         var k = 80 / Math.max(x1 - x0, y1 - y0, 8), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
         var fx = function (v) { return +(50 + (v - cx) * k).toFixed(1); }, fy = function (v) { return +(50 + (v - cy) * k).toFixed(1); };
-        var strokes = PD.strokes.map(function (st) { var o = { w: st.w, p: st.p.map(function (q) { return [fx(q[0]), fy(q[1])]; }) }; if (st.c) o.c = st.c; if (st.d) o.d = 1; return o; });
+        var strokes = PD.strokes.map(function (st) { var o = { w: st.w, p: st.p.map(function (q) { return [fx(q[0]), fy(q[1])]; }) }; if (st.c) o.c = st.c; if (st.d) o.d = 1; if (st.a) o.a = 1; return o; });
         var m = { id: 'my' + uid(), name: name.trim(), strokes: strokes };
         if (pieces.length) m.stk = pieces.map(function (q) { var o = { id: q.id, x: fx(q.x), y: fy(q.y), s: +((q.s || 18) * k).toFixed(1) }; if (q.r) o.r = q.r; if (q.f) o.f = 1; return o; });
         P.mySym = (P.mySym || []).concat([m]);

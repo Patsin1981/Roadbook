@@ -382,11 +382,15 @@ body.night #stageSel{background-image:url("data:image/svg+xml,%3Csvg xmlns='http
 /* 7 tools: wrap to a second row on a phone instead of cutting the last ones off */
 #padTool{flex-wrap:wrap;max-width:100%}
 /* pen colours: round swatches, the chosen one ringed */
-.pad-colors{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.pad-colors button{width:36px;height:36px;min-height:36px;min-width:36px;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #888}
+.pad-colors{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.pad-colors button{width:30px;height:30px;min-height:30px;min-width:30px;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #888}
 .pad-colors button[aria-pressed=true]{box-shadow:0 0 0 3px #0050B3}
-.pad-colors .pad-dash{width:auto;border-radius:3px;padding:0 10px;border:1.5px solid var(--ink);box-shadow:none;font-size:14px;background:var(--bg,#fff);color:var(--ink,#000)}
-.pad-colors .pad-dash[aria-pressed=true]{background:#000;color:#fff;box-shadow:none}
+.pad-colors[hidden]{display:none}
+/* pen options: small segmented groups (kind / width / dash + arrow) before the colour dots */
+.pad-colors .pad-optg{display:inline-flex;border:1.5px solid var(--ink,#000);border-radius:3px;overflow:hidden}
+.pad-colors .pad-optg button{width:auto;height:36px;min-height:36px;border-radius:0;border:0;border-right:1px solid #bbb;box-shadow:none;padding:0 9px;font-size:14px;background:var(--bg,#fff);color:var(--ink,#000)}
+.pad-colors .pad-optg button:last-child{border-right:0}
+.pad-colors .pad-optg button[aria-pressed=true]{background:#000;color:#fff;box-shadow:none}
 #padTool button{flex:1 1 auto;white-space:nowrap;padding-left:8px;padding-right:8px}
 .pad-bot .sp{flex:1}
 .pad-bot button{min-height:46px;padding:0 12px}
