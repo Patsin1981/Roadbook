@@ -40,6 +40,8 @@
     { id: 'temple', g: 'mark', en: 'Temple / church', th: 'วัด / โบสถ์', svg: '<path d="M50 6 L58 26 H42 Z" fill="#000"/><path d="M14 52 L50 24 L86 52 Z" fill="#fff" stroke="#000" stroke-width="5" stroke-linejoin="round"/><path d="M22 50 V90 H78 V50" fill="#fff" stroke="#000" stroke-width="5"/><path d="M42 90 V68 H58 V90" fill="none" stroke="#000" stroke-width="5"/>' },
     { id: 'tree', g: 'mark', en: 'Tree', th: 'ต้นไม้', svg: '<path d="M46 66 H54 V94 H46 Z" fill="#000"/><circle cx="50" cy="38" r="30" fill="#2E7D32" stroke="#000" stroke-width="4"/>' },
     { id: 'bridge', g: 'mark', en: 'Bridge', th: 'สะพาน', svg: '<path d="M30 12 H40 V88 H30 M70 12 H60 V88 H70" ' + K + ' stroke-width="8"/>' },
+    // bridge as drawn by hand in the recce notes: a short U on each side, open away from the road ( ⊃ ⊂ ), room for a thick road between
+    { id: 'bridgeU', g: 'mark', en: 'Bridge (U)', th: 'สะพาน (แบบ U)', svg: '<path d="M6 34 H20 A16 16 0 0 1 20 66 H6 M94 34 H80 A16 16 0 0 0 80 66 H94" ' + K + ' stroke-width="7"/>' },
     { id: 'fence', g: 'mark', en: 'Fence', th: 'รั้ว', svg: '<path d="M50 8 V92" stroke="#000" stroke-width="3"/><path d="M42 14 L58 22 M42 30 L58 38 M42 46 L58 54 M42 62 L58 70 M42 78 L58 86" stroke="#000" stroke-width="4"/>' },
     { id: 'care', g: 'mark', en: 'Take care', th: 'ระวัง', svg: '<rect x="40" y="8" width="20" height="58" rx="8" fill="#000"/><circle cx="50" cy="84" r="11" fill="#000"/>' },
     { id: 'rail', g: 'mark', en: 'Rail track', th: 'ทางรถไฟ', svg: '<path d="M4 38 H96 M4 62 H96" stroke="#000" stroke-width="5"/><path d="M14 28 V72 M30 28 V72 M46 28 V72 M62 28 V72 M78 28 V72 M94 28 V72" stroke="#000" stroke-width="4"/>' },

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.12.1';
+  var APP_VER = '2.13.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -958,6 +958,7 @@
     $('ptGo').onclick = function () { if (D) openDirections(D.lat, D.lon); };
     $('ptCurve').onclick = function (e) {
       var b = e.target.closest('[data-curve]'); if (!b) return;
+      if (b.dataset.curve === 'hand' && !(D.hand && D.hand.pts && D.hand.pts.length >= 2)) return padOpen('route'); // nothing drawn yet: open the drawing screen
       D.curve = b.dataset.curve;
       if (D.curve === 'gps') { refreshShape(stage(), D, (D.shape && D.shape.len) || 200); if (D.curve !== 'gps') toast(t('pt.shapeNone')); }
       syncDlg();
@@ -994,7 +995,7 @@
       if (D.curve !== 'gps') { delete D.shape; delete D.osm; }
       if (D.stk && !D.stk.length) delete D.stk;
       if (D.bopt && !Object.keys(D.bopt).length) delete D.bopt;
-      if (Dnew) st.points.push(D); else { if (!D.photos) delete Dorig.photos; if (typeof D.lead !== 'number') delete Dorig.lead; if (!D.shape) delete Dorig.shape; ['osm', 'stk', 'bopt'].forEach(function (k) { if (!D[k]) delete Dorig[k]; }); Object.assign(Dorig, D); }
+      if (Dnew) st.points.push(D); else { if (!D.photos) delete Dorig.photos; if (typeof D.lead !== 'number') delete Dorig.lead; if (!D.shape) delete Dorig.shape; ['osm', 'stk', 'bopt', 'hand'].forEach(function (k) { if (!D[k]) delete Dorig[k]; }); Object.assign(Dorig, D); }
       S.sel = D.id; save(); $('ptDlg').close(); renderAll();
     };
     $('ptDel').onclick = function () {
@@ -1040,9 +1041,13 @@
   // so they stay separate pieces: move, resize, turn or delete them any time, here or in the point dialog.
   var PD = null, padPen = 'n'; // the pen last used is offered first next time
   var PAD_STK_MIN = 6, PAD_STK_MAX = 60, PAD_RECENT = 8, PAD_EDGE = 48;
-  function padOpen() {
+  // A route drawn by hand (tools "เส้นทาง" / "ถนนแยก") is kept as D.hand = { pts: corners, at: km corner, side: [{p, major, gravel}], prev: arrow style before }
+  // and shown when D.curve = 'hand'; core.js turns it into a road shape, so side roads, leader and exports work as for a GPS shape.
+  var PAD_SNAP = 15, PAD_GRAB = 4.5;
+  function padOpen(tool) {
     if (!D) return;
-    PD = { strokes: JSON.parse(JSON.stringify(D.draw || [])), stk: JSON.parse(JSON.stringify(D.stk || [])), hist: [], tool: padPen, pen: padPen, cur: null, changed: false, sel: -1, stamp: null };
+    PD = { strokes: JSON.parse(JSON.stringify(D.draw || [])), stk: JSON.parse(JSON.stringify(D.stk || [])), hand: D.hand ? JSON.parse(JSON.stringify(D.hand)) : null,
+      hist: [], tool: typeof tool === 'string' ? tool : padPen, pen: padPen, cur: null, changed: false, sel: -1, stamp: null, rsel: -1, ssel: -1 };
     $('pad').showModal(); padSymsFill(); padTools(); padSize(); padRender();
   }
   // the symbol bar: recently stamped, the user's own, then the built-in ones by group (landmarks first: most used when drawing)
@@ -1066,9 +1071,53 @@
     if (!PD) return;
     var a = $('padArea'), z = Math.floor(Math.min(a.clientWidth, a.clientHeight));
     a.style.setProperty('--pz', z + 'px');
-    $('padBg').innerHTML = RB.tulipOf(Object.assign({}, D, { stk: PD.stk }), { size: z, ink: '#000', noDraw: true, noStk: true }); // pieces are drawn on the top layer
-    padMapDraw();
+    padBgDraw(); padMapDraw();
   }
+  function padHandOn() { return !!(PD && PD.hand && PD.hand.pts.length >= 2); }
+  // the tulip under the drawing: with the route being drawn when there is one; pieces and pen lines are on the top layer
+  function padBgDraw() {
+    var z = Math.floor(parseFloat(getComputedStyle($('padArea')).getPropertyValue('--pz')) || 300), q = Object.assign({}, D, { stk: PD.stk });
+    if (padHandOn()) { q.curve = 'hand'; q.hand = PD.hand; } else if (q.curve === 'hand') q.curve = (D.hand && D.hand.prev) || 'sharp';
+    $('padBg').innerHTML = RB.tulipOf(q, { size: z, ink: '#000', noDraw: true, noStk: true });
+  }
+  // direction from a to b turned to the nearest 15°, same length
+  function padSnap(a, b) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), g = Math.round(Math.atan2(dx, -dy) / (PAD_SNAP * Math.PI / 180)) * PAD_SNAP * Math.PI / 180;
+    return [padClamp(a[0] + Math.sin(g) * L), padClamp(a[1] - Math.cos(g) * L)];
+  }
+  function padSegDist(pt, a, b) { // distance from pt to segment a-b, and the nearest point on it
+    var dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, tt = L2 ? Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / L2)) : 0;
+    var q = [a[0] + tt * dx, a[1] + tt * dy]; return { d: Math.hypot(pt[0] - q[0], pt[1] - q[1]), q: q };
+  }
+  function padVertHit(pt) {
+    var h = PD.hand, best = -1, bd = PAD_GRAB; if (!h) return -1;
+    h.pts.forEach(function (v, i) { var d = Math.hypot(pt[0] - v[0], pt[1] - v[1]); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  function padSideHit(pt) {
+    var h = PD.hand, best = -1, bd = 3.5; if (!h || !h.side) return -1;
+    h.side.forEach(function (sd, i) { for (var k = 1; k < sd.p.length; k++) { var r = padSegDist(pt, sd.p[k - 1], sd.p[k]); if (r.d < bd) { bd = r.d; best = i; } } });
+    return best;
+  }
+  // a side road starts on the route: at a corner when close to one, otherwise on the nearest part of the line
+  function padOnRoute(pt) {
+    var h = PD.hand, v = padVertHit(pt); if (v >= 0) return h.pts[v].slice();
+    var best = null, bd = 6;
+    for (var i = 1; i < h.pts.length; i++) { var r = padSegDist(pt, h.pts[i - 1], h.pts[i]); if (r.d < bd) { bd = r.d; best = r.q; } }
+    return best ? [padClamp(best[0]), padClamp(best[1])] : pt;
+  }
+  // symbols that sit across the road: when stamped on the drawn route they take the direction of that part of it
+  var PAD_ALIGN = { bridge: 1, bridgeU: 1 };
+  function padAlign(k) {
+    var h = PD.hand; if (!padHandOn()) return;
+    var best = null, bd = 5;
+    for (var i = 1; i < h.pts.length; i++) { var r = padSegDist([k.x, k.y], h.pts[i - 1], h.pts[i]); if (r.d < bd) { bd = r.d; best = { a: h.pts[i - 1], b: h.pts[i], q: r.q }; } }
+    if (!best) return;
+    var g = Math.round(Math.atan2(best.b[0] - best.a[0], -(best.b[1] - best.a[1])) * 180 / Math.PI) % 180; // a bridge looks the same both ways
+    if (g > 90) g -= 180; if (g <= -90) g += 180;
+    k.x = padClamp(best.q[0]); k.y = padClamp(best.q[1]); if (g) k.r = g;
+  }
+  function padKmCorner() { var h = PD.hand; return !h ? -1 : h.at != null ? h.at : h.pts.length > 2 ? 1 : -1; }
   // The real ground under the tulip, turned the same way: the box sits where the tulip's lines meet and the way
   // in points down to the start dot. A "real road" tulip uses its own fit to the GPS line, so it lines up exactly;
   // other tulips use 100 tulip units = CFG.padMapM metres (− / + changes it). Only a guide: never printed.
@@ -1133,20 +1182,45 @@
     $('padSvg').classList.toggle('erase', PD.tool === 'erase');
     $('padSvg').classList.toggle('stk', PD.tool === 'stk');
     $('padSyms').hidden = $('padStkCtl').hidden = PD.tool !== 'stk';
+    $('padRtCtl').hidden = PD.tool !== 'route' && PD.tool !== 'side';
+    $('padRtHint').textContent = t(PD.tool === 'side' ? 'pad.sideHint' : 'pad.routeHint');
     $('padSyms').querySelectorAll('[data-pstk]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.pstk === PD.stamp); });
   }
   function padRender() {
     var w = RB.lineW(), list = PD.cur ? PD.strokes.concat([PD.cur]) : PD.strokes, on = PD.tool === 'stk' && PD.stk[PD.sel];
-    $('padSvg').innerHTML = RB.stkSVG(PD.stk, { interactive: true, sel: on ? PD.sel : -1 }) + RB.strokesSVG(list, '#000', Math.max(1.6, w * 0.5).toFixed(1), w.toFixed(1));
+    $('padSvg').innerHTML = RB.stkSVG(PD.stk, { interactive: true, sel: on ? PD.sel : -1 }) + RB.strokesSVG(list, '#000', Math.max(1.6, w * 0.5).toFixed(1), w.toFixed(1)) + padHandMarks();
+    var h = PD.hand, rt = PD.tool === 'route', sdOn = PD.tool === 'side' && h && h.side && h.side[PD.ssel];
+    $('padRtBtns').hidden = !rt || !h || !h.pts.length;
+    $('padRtBtns').querySelector('[data-rkm]').hidden = !(h && PD.rsel > 0 && PD.rsel < h.pts.length - 1);
+    $('padRtBtns').querySelector('[data-rdel]').hidden = !(h && PD.rsel >= 0);
+    $('padSdBtns').hidden = !sdOn;
+    if (sdOn) $('padSdBtns').querySelectorAll('[data-sst]').forEach(function (b) { var sd = h.side[PD.ssel]; b.setAttribute('aria-pressed', b.dataset.sst === (sd.gravel ? 'gravel' : sd.major ? 'major' : 'minor')); });
     // the adjust buttons show only while a piece is picked; turning and mirroring are for symbols, not name boards
     $('padStkBtns').hidden = !on; $('padStkHint').hidden = !!on;
     if (on) $('padStkBtns').querySelectorAll('[data-pr],[data-pf]').forEach(function (b) { b.hidden = PD.stk[PD.sel].id === 'label'; });
+  }
+  // handles for the route corners (square = distance point, filled = picked) and the picked side road; never printed
+  function padHandMarks() {
+    var h = PD.hand, s = '', f = function (v) { return (+v).toFixed(1); }; if (!h) return '';
+    if (PD.tool === 'route') {
+      if (h.pts.length > 1) s += '<polyline points="' + h.pts.map(function (v) { return f(v[0]) + ',' + f(v[1]); }).join(' ') + '" fill="none" stroke="#0050B3" stroke-width="0.6" stroke-dasharray="1.5 1.5"/>';
+      var km = padKmCorner();
+      h.pts.forEach(function (v, i) {
+        var fill = i === PD.rsel ? '#0050B3' : '#fff';
+        s += i === km ? '<rect x="' + f(v[0] - 2.6) + '" y="' + f(v[1] - 2.6) + '" width="5.2" height="5.2" fill="' + fill + '" stroke="#0050B3" stroke-width="0.9"/>'
+          : '<circle cx="' + f(v[0]) + '" cy="' + f(v[1]) + '" r="2.6" fill="' + fill + '" stroke="#0050B3" stroke-width="0.9"/>';
+      });
+    } else if (PD.tool === 'side' && h.side && h.side[PD.ssel]) {
+      var q = h.side[PD.ssel].p;
+      s += '<polyline points="' + q.map(function (v) { return f(v[0]) + ',' + f(v[1]); }).join(' ') + '" fill="none" stroke="#0050B3" stroke-width="1.4" stroke-dasharray="2 1.5"/>';
+    }
+    return s;
   }
   function padPt(e) {
     var r = $('padSvg').getBoundingClientRect();
     return [+(((e.clientX - r.left) / r.width) * 100 - 50).toFixed(1), +(((e.clientY - r.top) / r.height) * 100 - 50).toFixed(1)];
   }
-  function padKeep() { PD.hist.push(JSON.stringify({ s: PD.strokes, k: PD.stk })); if (PD.hist.length > 60) PD.hist.shift(); PD.changed = true; }
+  function padKeep() { PD.hist.push(JSON.stringify({ s: PD.strokes, k: PD.stk, h: PD.hand })); if (PD.hist.length > 60) PD.hist.shift(); PD.changed = true; }
   // the placed piece under the finger, the top one first; turned pieces are checked in their own (unturned) frame
   function padStkHit(pt) {
     for (var i = PD.stk.length - 1; i >= 0; i--) {
@@ -1195,19 +1269,41 @@
     var erase = function (p) {
       var h = padHit(p);
       if (h >= 0) { padKeep(); PD.strokes.splice(h, 1); padRender(); return; }
-      var k = padStkHit(p); if (k >= 0) { padKeep(); PD.stk.splice(k, 1); PD.sel = -1; padRender(); }
+      var k = padStkHit(p); if (k >= 0) { padKeep(); PD.stk.splice(k, 1); PD.sel = -1; padRender(); return; }
+      var sd = padSideHit(p); if (sd >= 0) { padKeep(); PD.hand.side.splice(sd, 1); PD.ssel = -1; padBgDraw(); padRender(); }
     };
     svg.addEventListener('pointerdown', function (e) {
       if (!PD) return;
       e.preventDefault(); down = true; try { svg.setPointerCapture(e.pointerId); } catch (x) {}
       var p = padPt(e);
       if (PD.tool === 'erase') return erase(p);
+      if (PD.tool === 'route') {
+        // on a corner: pick it and drag; elsewhere: a new corner at the end (the first tap is the start dot)
+        if (!PD.hand) PD.hand = { pts: [], side: [] };
+        var h = PD.hand, vi = padVertHit(p);
+        if (vi >= 0) { PD.rsel = vi; mv = { v: vi, kept: false }; }
+        else {
+          padKeep(); h.pts.push(h.pts.length ? padSnap(h.pts[h.pts.length - 1], p) : [padClamp(p[0]), padClamp(p[1])]);
+          PD.rsel = h.pts.length - 1; mv = { v: PD.rsel, kept: true };
+        }
+        padBgDraw(); padRender(); return;
+      }
+      if (PD.tool === 'side') {
+        if (!padHandOn()) { mv = null; return toast(t('pad.needRoute')); }
+        var si = padSideHit(p);
+        if (si >= 0) { PD.ssel = si; mv = null; padRender(); return; }
+        padKeep(); PD.hand.side = PD.hand.side || [];
+        var a0 = padOnRoute(p); PD.hand.side.push({ p: [a0, a0.slice()] }); PD.ssel = PD.hand.side.length - 1; mv = { s: PD.ssel };
+        padRender(); return;
+      }
       if (PD.tool === 'stk') {
         // on a placed piece: pick it and drag; on empty space: stamp the chosen symbol there (and keep dragging it)
         var hit = padStkHit(p);
         if (hit >= 0) { PD.sel = hit; mv = { dx: PD.stk[hit].x - p[0], dy: PD.stk[hit].y - p[1], kept: false }; }
         else if (PD.stamp) {
-          padKeep(); PD.stk.push({ id: PD.stamp, x: padClamp(p[0]), y: padClamp(p[1]), s: CFG.padStkS || 16 });
+          padKeep(); var ns = { id: PD.stamp, x: padClamp(p[0]), y: padClamp(p[1]), s: CFG.padStkS || 16 };
+          if (PAD_ALIGN[PD.stamp]) padAlign(ns); // a bridge dropped on the drawn route turns to follow it
+          PD.stk.push(ns);
           PD.sel = PD.stk.length - 1; mv = { dx: 0, dy: 0, kept: true }; padRemember(PD.stamp);
         } else { PD.sel = -1; mv = null; toast(t('pad.stkPick')); }
         padRender(); return;
@@ -1220,6 +1316,14 @@
       if (!PD || !down) return;
       var p = padPt(e);
       if (PD.tool === 'erase') return erase(p);
+      if (PD.tool === 'route' && mv && PD.hand) {
+        var hp = PD.hand.pts; if (!mv.kept) { padKeep(); mv.kept = true; }
+        hp[mv.v] = mv.v ? padSnap(hp[mv.v - 1], p) : [padClamp(p[0]), padClamp(p[1])];
+        padBgDraw(); padRender(); return;
+      }
+      if (PD.tool === 'side' && mv && PD.hand && PD.hand.side[mv.s]) {
+        var sq = PD.hand.side[mv.s].p; sq[1] = padSnap(sq[0], p); padBgDraw(); padRender(); return;
+      }
       if (PD.tool === 'stk') {
         var k = PD.stk[PD.sel]; if (!mv || !k) return;
         if (!mv.kept) { padKeep(); mv.kept = true; } // one undo step per drag
@@ -1232,7 +1336,12 @@
     });
     var up = function () {
       if (!PD || !down) return;
-      down = false; mv = null;
+      down = false;
+      if (PD.tool === 'side' && mv && PD.hand && PD.hand.side[mv.s]) {
+        var q2 = PD.hand.side[mv.s].p;
+        if (Math.hypot(q2[1][0] - q2[0][0], q2[1][1] - q2[0][1]) < 4) { PD.hand.side.splice(mv.s, 1); PD.hist.pop(); PD.ssel = -1; padBgDraw(); padRender(); }
+      }
+      mv = null;
       if (PD.cur) {
         var c = PD.cur; PD.cur = null;
         if (PD.tool !== 'line') c.p = padThin(c.p, 0.35);
@@ -1251,7 +1360,8 @@
       var was = PD.tool;
       PD.tool = b.dataset.tool; if (PD.tool === 'n' || PD.tool === 'k') PD.pen = padPen = PD.tool;
       padTools(); padRender();
-      if ((was === 'stk') !== (PD.tool === 'stk')) padSize(); // the symbol bar takes room from the box
+      var rows = function (x) { return x === 'stk' ? 's' : x === 'route' || x === 'side' ? 'r' : ''; };
+      if (rows(was) !== rows(PD.tool)) padSize(); // the symbol bar / route buttons take room from the box
     };
     // notebook: the normal mouse wheel scrolls the symbol bar sideways
     $('padSyms').addEventListener('wheel', function (e) { if (!e.deltaX && e.deltaY) { e.preventDefault(); this.scrollLeft += e.deltaY; } }, { passive: false });
@@ -1273,15 +1383,40 @@
     $('padUndo').onclick = function () {
       if (!PD || !PD.hist.length) return;
       var h = JSON.parse(PD.hist.pop());
-      if (Array.isArray(h)) { PD.strokes = h; } else { PD.strokes = h.s; PD.stk = h.k; }
+      if (Array.isArray(h)) { PD.strokes = h; } else { PD.strokes = h.s; PD.stk = h.k; if ('h' in h) PD.hand = h.h; }
       if (!PD.stk[PD.sel]) PD.sel = -1;
-      padRender();
+      if (!PD.hand || !PD.hand.pts[PD.rsel]) PD.rsel = -1;
+      if (!PD.hand || !PD.hand.side || !PD.hand.side[PD.ssel]) PD.ssel = -1;
+      padBgDraw(); padRender();
     };
-    $('padClear').onclick = function () { if (PD && (PD.strokes.length || PD.stk.length)) { padKeep(); PD.strokes = []; PD.stk = []; PD.sel = -1; padRender(); } };
+    $('padClear').onclick = function () {
+      if (PD && (PD.strokes.length || PD.stk.length || PD.hand)) { padKeep(); PD.strokes = []; PD.stk = []; PD.hand = null; PD.sel = PD.rsel = PD.ssel = -1; padBgDraw(); padRender(); }
+    };
+    $('padRtBtns').onclick = function (e) {
+      var b = e.target.closest('button'), h = PD && PD.hand; if (!b || !h) return;
+      padKeep();
+      if (b.dataset.rclr) { PD.hand = null; PD.rsel = PD.ssel = -1; }
+      else if (b.dataset.rkm && PD.rsel > 0) h.at = PD.rsel;
+      else if (b.dataset.rdel && h.pts[PD.rsel]) {
+        h.pts.splice(PD.rsel, 1);
+        if (h.at != null) { if (h.at === PD.rsel) delete h.at; else if (h.at > PD.rsel) h.at--; }
+        PD.rsel = -1; if (!h.pts.length) PD.hand = null;
+      }
+      padBgDraw(); padRender();
+    };
+    $('padSdBtns').onclick = function (e) {
+      var b = e.target.closest('button'), sd = PD && PD.hand && PD.hand.side && PD.hand.side[PD.ssel]; if (!b || !sd) return;
+      padKeep();
+      if (b.dataset.sdel) { PD.hand.side.splice(PD.ssel, 1); PD.ssel = -1; }
+      else { delete sd.major; delete sd.gravel; if (b.dataset.sst === 'major') sd.major = 1; if (b.dataset.sst === 'gravel') sd.gravel = 1; }
+      padBgDraw(); padRender();
+    };
     $('padDone').onclick = function () {
       if (!PD) return;
       if (PD.strokes.length) D.draw = PD.strokes; else delete D.draw;
       if (PD.stk.length) D.stk = PD.stk; else delete D.stk;
+      if (padHandOn()) { if (D.curve !== 'hand') PD.hand.prev = D.curve || 'sharp'; D.hand = PD.hand; D.curve = 'hand'; }
+      else { if (D.curve === 'hand') D.curve = (D.hand && D.hand.prev) || 'sharp'; delete D.hand; }
       Dsel = -1; $('pad').close(); PD = null; syncDlg();
     };
     $('padCancel').onclick = function () {

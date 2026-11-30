@@ -244,6 +244,7 @@
         <button type="button" data-curve="soft" data-i18n="curve.soft"></button>
         <button type="button" data-curve="wide" data-i18n="curve.wide"></button>
         <button type="button" data-curve="gps" data-i18n="curve.gps"></button>
+        <button type="button" data-curve="hand" data-i18n="curve.hand"></button>
       </div>
       <div class="seg" role="group" id="ptShapeLen" hidden>
         <button type="button" data-slen="100">100 m</button><button type="button" data-slen="200">200 m</button><button type="button" data-slen="300">300 m</button>
@@ -321,7 +322,7 @@
     <b id="padTitle" data-i18n="pad.title"></b>
     <div class="seg" id="padTool" role="group">
       <button type="button" data-tool="n" data-i18n="pad.thin"></button><button type="button" data-tool="k" data-i18n="pad.thick"></button>
-      <button type="button" data-tool="line" data-i18n="pad.line"></button><button type="button" data-tool="stk" data-i18n="pad.stk"></button><button type="button" data-tool="erase" data-i18n="pad.erase"></button>
+      <button type="button" data-tool="line" data-i18n="pad.line"></button><button type="button" data-tool="route" data-i18n="pad.route"></button><button type="button" data-tool="side" data-i18n="pad.side"></button><button type="button" data-tool="stk" data-i18n="pad.stk"></button><button type="button" data-tool="erase" data-i18n="pad.erase"></button>
     </div>
     <div class="pad-mapctl">
       <button type="button" id="padMapBtn" aria-pressed="true" data-i18n="pad.map"></button>
@@ -334,9 +335,20 @@
     <span class="note" id="padStkHint" data-i18n="pad.stkHint"></span>
     <span class="pad-stkbtn" id="padStkBtns" hidden>
       <button type="button" data-ps="-2" aria-label="smaller">−</button><button type="button" data-ps="2" aria-label="bigger">+</button>
-      <button type="button" data-pr="-15" aria-label="turn left">⟲</button><button type="button" data-pr="15" aria-label="turn right">⟳</button>
+      <button type="button" data-pr="-15" aria-label="turn left">⟲</button><button type="button" data-pr="15" aria-label="turn right">⟳</button><button type="button" data-pr="90" aria-label="turn 90">90°</button>
       <button type="button" data-pf="1" data-i18n="pad.flip"></button><button type="button" data-pdup="1" data-i18n="pad.dup"></button>
       <button type="button" data-pdel="1" class="danger-btn" data-i18n="common.delete"></button>
+    </span>
+  </div>
+  <div class="pad-stkctl" id="padRtCtl" hidden>
+    <span class="note" id="padRtHint"></span>
+    <span class="pad-stkbtn" id="padRtBtns">
+      <button type="button" data-rkm="1" data-i18n="pad.rKm"></button><button type="button" data-rdel="1" data-i18n="pad.rDel"></button>
+      <button type="button" data-rclr="1" class="danger-btn" data-i18n="pad.rClr"></button>
+    </span>
+    <span class="pad-stkbtn" id="padSdBtns">
+      <button type="button" data-sst="minor" data-i18n="pad.sMinor"></button><button type="button" data-sst="major" data-i18n="pad.sMajor"></button><button type="button" data-sst="gravel" data-i18n="pad.sGravel"></button>
+      <button type="button" data-sdel="1" class="danger-btn" data-i18n="common.delete"></button>
     </span>
   </div>
   <div class="pad-area" id="padArea"><canvas id="padMap"></canvas><div id="padBg"></div><svg id="padSvg" viewBox="-50 -50 100 100" xmlns="http://www.w3.org/2000/svg"></svg></div>

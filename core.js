@@ -347,6 +347,21 @@
     });
     return s;
   }
+  // A route drawn by hand: corners h.pts [[x,y]...] (tulip units, first = start dot, last = arrow tip), h.at = the corner
+  // at the km point. Filled in with close points so it is drawn like a real road shape with tight corners.
+  // Returns { pts, at } or null when there is not enough to draw.
+  var HAND_STEP = 2.5;
+  function handShape(h) {
+    if (!h || !h.pts || h.pts.length < 2) return null;
+    var out = [h.pts[0].slice()], at = 0, v = h.at == null ? (h.pts.length > 2 ? 1 : -1) : h.at;
+    for (var i = 1; i < h.pts.length; i++) {
+      var a = h.pts[i - 1], b = h.pts[i], n = Math.max(2, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / HAND_STEP));
+      for (var j = 1; j <= n; j++) out.push([a[0] + (b[0] - a[0]) * j / n, a[1] + (b[1] - a[1]) * j / n]);
+      if (i === v) at = out.length - 1;
+    }
+    if (v < 0 || v >= h.pts.length - 1 || at === 0) at = Math.floor(out.length / 2); // a straight line: km point in the middle
+    return { pts: out, at: at };
+  }
   // leader direction: the usual lower-left (lower-right for left turns) unless a road is in the way, then the widest free gap
   function pickLeader(occ, side) {
     var diff = function (a, b) { return Math.abs(((a - b) % 360 + 540) % 360 - 180); };
@@ -439,10 +454,11 @@
   // warning marks ! / !! / !!!: a danger box has its own level, any other box may carry one too
   function warnOf(p) { return p ? (p.type === 'DANGER' ? (p.danger || 1) : (p.warn || 0)) : 0; }
   function tulipOf(p, opts) {
+    var hs = p.curve === 'hand' ? handShape(p.hand) : null; // route drawn by hand in the drawing screen
     opts = Object.assign({ ref: REF }, opts || {}, {
       round: !!p.round, gravel: p.road === 'gravel', curve: p.curve || 'sharp',
-      shape: p.curve === 'gps' && p.shape ? p.shape.pts : null, shapeAt: p.shape ? p.shape.at : 0,
-      side: p.curve === 'gps' && p.shape ? p.shape.side : null, bopt: p.bopt, stk: p.stk, hideStk: !!(opts && opts.noStk), draw: opts && opts.noDraw ? null : p.draw,
+      shape: hs ? hs.pts : p.curve === 'gps' && p.shape ? p.shape.pts : null, shapeAt: hs ? hs.at : p.shape ? p.shape.at : 0,
+      side: hs ? p.hand.side : p.curve === 'gps' && p.shape ? p.shape.side : null, bopt: p.bopt, stk: p.stk, hideStk: !!(opts && opts.noStk), draw: opts && opts.noDraw ? null : p.draw,
       lead: typeof p.lead === 'number' ? p.lead : 'auto', bar: isControl(p)
     });
     return tulipSVG(p.angle, p.branches, opts);
@@ -675,7 +691,7 @@
     PRESETS: PRESETS, nearestPreset: nearestPreset, tulipSVG: tulipSVG, tulipOf: tulipOf, tsdIdeal: tsdIdeal, tsdSpeedAt: tsdSpeedAt,
     Matcher: Matcher, stageCSV: stageCSV, stageGPX: stageGPX, stageKML: stageKML, thinTrack: thin, logGPX: logGPX, sortedPoints: sortedPoints,
     typeLabel: typeLabel, esc: esc, isControl: isControl, suggestCode: suggestCode, trimStage: trimStage, CONTROL_TYPES: CONTROL_TYPES,
-    ZONE_CODES: ZONE_CODES, sliceStage: sliceStage, planSplit: planSplit, setRef: setRef, setLineW: setLineW, setMySym: setMySym, mySymSVG: mySymSVG, stkSVG: stkSVG, strokesSVG: strokesSVG, warnOf: warnOf, lineW: function () { return LINE_W; }, roadShape: roadShape, shapeXY: shapeXY, parseKML: parseKML
+    ZONE_CODES: ZONE_CODES, sliceStage: sliceStage, planSplit: planSplit, setRef: setRef, setLineW: setLineW, setMySym: setMySym, mySymSVG: mySymSVG, stkSVG: stkSVG, handShape: handShape, strokesSVG: strokesSVG, warnOf: warnOf, lineW: function () { return LINE_W; }, roadShape: roadShape, shapeXY: shapeXY, parseKML: parseKML
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RB = api;
 })(this);
