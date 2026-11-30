@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.14.0';
+  var APP_VER = '2.15.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -1050,7 +1050,7 @@
     var cur = CFG.padColor || '#000000';
     $('padColors').innerHTML = PAD_COLORS.map(function (c) {
       return '<button type="button" data-pcol="' + c[0] + '" style="background:' + c[0] + '" title="' + t(c[1]) + '" aria-label="' + t(c[1]) + '" aria-pressed="' + (c[0] === cur) + '"></button>';
-    }).join('');
+    }).join('') + '<button type="button" class="pad-dash" data-pdash="1" aria-pressed="' + !!CFG.padDash + '">- - ' + t('pad.dash') + '</button>';
   }
   function padOpen(tool) {
     if (!D) return;
@@ -1318,6 +1318,7 @@
       }
       PD.cur = { w: PD.tool === 'line' ? PD.pen : PD.tool, p: [p] };
       if (CFG.padColor && CFG.padColor !== '#000000') PD.cur.c = CFG.padColor;
+      if (CFG.padDash) PD.cur.d = 1;
       if (PD.tool === 'line') PD.cur.p.push(p);
       padRender();
     });
@@ -1376,8 +1377,9 @@
     $('padSyms').addEventListener('wheel', function (e) { if (!e.deltaX && e.deltaY) { e.preventDefault(); this.scrollLeft += e.deltaY; } }, { passive: false });
     // picking a colour also picks the pen again when another tool was in use
     $('padColors').onclick = function (e) {
-      var b = e.target.closest('[data-pcol]'); if (!b || !PD) return;
-      CFG.padColor = b.dataset.pcol; saveCfg(); padColorsFill();
+      var b = e.target.closest('[data-pcol],[data-pdash]'); if (!b || !PD) return;
+      if (b.dataset.pdash) CFG.padDash = !CFG.padDash; else CFG.padColor = b.dataset.pcol; // dashed is an on/off switch for the pen, like the colour
+      saveCfg(); padColorsFill();
       if (['n', 'k', 'line'].indexOf(PD.tool) < 0) {
         var was = PD.tool; PD.tool = PD.pen; padTools(); padRender();
         if (was === 'stk' || was === 'route' || was === 'side') padSize();
@@ -1456,7 +1458,7 @@
         var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
         var k = 80 / Math.max(x1 - x0, y1 - y0, 8), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
         var fx = function (v) { return +(50 + (v - cx) * k).toFixed(1); }, fy = function (v) { return +(50 + (v - cy) * k).toFixed(1); };
-        var strokes = PD.strokes.map(function (st) { var o = { w: st.w, p: st.p.map(function (q) { return [fx(q[0]), fy(q[1])]; }) }; if (st.c) o.c = st.c; return o; });
+        var strokes = PD.strokes.map(function (st) { var o = { w: st.w, p: st.p.map(function (q) { return [fx(q[0]), fy(q[1])]; }) }; if (st.c) o.c = st.c; if (st.d) o.d = 1; return o; });
         var m = { id: 'my' + uid(), name: name.trim(), strokes: strokes };
         if (pieces.length) m.stk = pieces.map(function (q) { var o = { id: q.id, x: fx(q.x), y: fy(q.y), s: +((q.s || 18) * k).toFixed(1) }; if (q.r) o.r = q.r; if (q.f) o.f = 1; return o; });
         P.mySym = (P.mySym || []).concat([m]);
