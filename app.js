@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.18.0';
+  var APP_VER = '2.19.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -930,7 +930,7 @@
   }
 
   // ---------- Point dialog ----------
-  var D = null, Dorig = null, Dnew = false, DautoCode = false;
+  var D = null, Dorig = null, Dnew = false, DautoCode = false, DthPrev = '', enOldTh = '';
   function buildDlgLabels() {
     $('ptTypes').innerHTML = TYPES.map(function (k) { return '<button type="button" data-type="' + k + '">' + typeName(k) + '</button>'; }).join('');
     $('ptPresets').innerHTML = RB.PRESETS.map(function (p) { return '<button type="button" data-a="' + p.a + '" title="' + (LANG === 'th' ? p.th : p.en) + '">' + RB.tulipSVG(p.a, [], { size: 40, stroke: 7 }) + '</button>'; }).join('') +
@@ -967,7 +967,7 @@
       D.angle = b.dataset.a === 'none' ? null : +b.dataset.a;
       var pre = RB.nearestPreset(D.angle);
       if (pre && (!D.th || (oldPre && D.th === oldPre.th))) D.th = pre.th;
-      if (pre && (!D.en || (oldPre && D.en === oldPre.en))) D.en = pre.en;
+      if (pre && (!D.en || (oldPre && D.en === oldPre.en))) D.en = pre.en; DthPrev = D.th || '';
       syncDlg();
     };
     $('ptAngle').oninput = function () { D.angle = +this.value; syncDlg(true); };
@@ -1000,9 +1000,36 @@
         var p = RB.pointAt(st.track, cumOf(st), nd); D.d = nd; D.lat = p[0]; D.lon = p[1]; refreshShape(st, D); syncDlg(); showDraft(); drawPtMap();
       };
     });
+    // ---------- แปลช่องไทย -> ช่อง EN อัตโนมัติ (translate.js) ----------
+    // เติม EN ให้เมื่อช่อง EN ว่าง หรือยังเป็นคำแปลอัตโนมัติของข้อความไทยเดิม; ถ้าพิมพ์ EN เอง จะไม่ทับ
+    var EN_DELAY_MS = 450, enTimer = null, enReq = 0;
+    function enIsAuto(oldTh) {
+      if (!D.en) return true;
+      return !!(window.RBT && oldTh && D.en === RBT.dict(oldTh).text);
+    }
+    function autoEn() {
+      if (!window.RBT || !D) return;
+      if (enTimer === null) enOldTh = DthPrev; // ข้อความไทยก่อนเริ่มพิมพ์รอบนี้
+      clearTimeout(enTimer);
+      enTimer = setTimeout(function () {
+        enTimer = null;
+        if (!D) return; // กล่องปิดไปแล้ว
+        var oldTh = enOldTh, th = D.th || '';
+        DthPrev = th;
+        if (!enIsAuto(oldTh)) return;
+        var r = RBT.dict(th), my = D, id = ++enReq;
+        D.en = r.text; $('ptEn').value = r.text;
+        if (r.complete || !th.trim() || !navigator.onLine) return;
+        RBT.online(th).then(function (txt) {
+          // ยังเป็นกล่องเดิม ข้อความไทยไม่เปลี่ยน และ EN ยังเป็นค่าที่ระบบเติม
+          if (id !== enReq || D !== my || !$('ptDlg').open || (D.th || '') !== th || D.en !== r.text) return;
+          D.en = txt; $('ptEn').value = txt;
+        }).catch(function (e) { console.warn('[translate] online failed:', e && e.message); });
+      }, EN_DELAY_MS);
+    }
     var fmap = { ptTh: 'th', ptEn: 'en', ptNote: 'note', ptCode: 'code', ptTime: 'time', ptPlace: 'place' };
     Object.keys(fmap).forEach(function (id) {
-      $(id).oninput = function () { D[fmap[id]] = id === 'ptCode' ? unmapText(this.value.toUpperCase()) : this.value; if (id === 'ptCode') DautoCode = false; };
+      $(id).oninput = function () { D[fmap[id]] = id === 'ptCode' ? unmapText(this.value.toUpperCase()) : this.value; if (id === 'ptCode') DautoCode = false; if (id === 'ptTh') autoEn(); };
       $(id).onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } };
     });
     $('ptSave').onclick = function () {
@@ -1714,6 +1741,7 @@
     Dorig = p; Dnew = isNew; D = JSON.parse(JSON.stringify(p)); D.branches = D.branches || []; D.code = D.code || ''; D.time = D.time || '';
     DautoCode = isNew && !!D.code;
     $('ptTh').value = D.th || ''; $('ptEn').value = D.en || ''; $('ptNote').value = D.note || ''; $('ptPlace').value = D.place || '';
+    DthPrev = D.th || '';
     $('ptDel').textContent = isNew ? t('pt.discard') : t('pt.delete');
     $('ptSplit').hidden = isNew;
     $('ptSymWrap').open = !!(D.sym && D.sym.length);
