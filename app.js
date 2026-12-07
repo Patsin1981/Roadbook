@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.19.0';
+  var APP_VER = '2.20.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -835,6 +835,7 @@
       }).join('') + '</div>' +
       '<div class="row2"><label class="field">Section<input id="sSection" value="' + RB.esc(st.section || '') + '"></label><label class="field">Leg<input id="sLeg" value="' + RB.esc(st.leg || '') + '"></label></div>' +
       '<button type="button" id="sGo" class="go-btn">' + t('go.start') + '</button>' +
+      '<div class="row2"><button type="button" id="sToSvc">' + t('svc.to') + '</button><button type="button" id="sFromSvc">' + t('svc.from') + '</button></div>' +
       '<div class="row2"><button type="button" id="sEdit">' + t('tool.edit') + '</button><button type="button" id="sSnap">' + t('tool.snap') + '</button></div>' +
       '<div class="row2"><button type="button" id="sReverse">' + t('tool.reverse') + '</button>' + (st.trackOrig ? '<button type="button" id="sRestore">' + t('tool.restore') + '</button>' : '<span></span>') + '</div>' +
       '<button type="button" id="sCopy">' + t('copy.btn') + '</button>' +
@@ -869,6 +870,8 @@
     $('sOverview').onclick = exportOverviewPng;
     $('sGo').onclick = function () { var a = stageStart(st); openDirections(a[0], a[1]); };
     $('sEdit').onclick = function () { editStart(st); };
+    $('sToSvc').onclick = function () { svcLine(st, 'to'); };
+    $('sFromSvc').onclick = function () { svcLine(st, 'from'); };
     $('sSnap').onclick = function () { snapStage(st); };
     $('sReverse').onclick = function () { reverseStage(st); };
     if ($('sMerge')) $('sMerge').onclick = function () { mergeNext(P.stages.indexOf(st), false); };
@@ -2012,11 +2015,15 @@
     var track = drawTrack();
     if (track.length < 2) return toast(t('err.drawShort'));
     var len = 0; for (var k = 1; k < track.length; k++) len += RB.hav(track[k - 1], track[k]);
-    var join = d.join, defName = join ? 'Free run ' + (P.stages.filter(function (x) { return kindOf(x) === 'liaison'; }).length + 1) : nextStageName();
+    var join = d.join, defName = join && join.name ? join.name : join ? 'Free run ' + (P.stages.filter(function (x) { return kindOf(x) === 'liaison'; }).length + 1) : nextStageName();
     ask({ title: t('draw.saveTitle'), body: t('draw.saveBody', { km: (len / 1000).toFixed(3), n: d.wps.length }), input: defName, label: t('prompt.stageName'), ok: t('fin.create') }).then(function (name) {
       if (name == null || !S.draw) return;
       var st = addStage(name.trim() || defName, RB.cleanTrack(track, 1));
-      if (join) { st.kind = 'liaison'; P.stages.splice(P.stages.indexOf(st), 1); P.stages.splice(join.after + 1, 0, st); save(); }
+      if (join) {
+        // the new leg is added last; move it next to the leg it joins (after it, or before it for "Service to SSx")
+        st.kind = 'liaison'; P.stages.splice(P.stages.indexOf(st), 1);
+        P.stages.splice(join.before != null ? join.before : join.after + 1, 0, st); save();
+      }
       drawEnd(); selectStage(st.id, true); toast(t('toast.stageCreated', { name: st.name, km: (lenOf(st) / 1000).toFixed(3) }), 3500);
     });
   };
@@ -2082,6 +2089,48 @@
       var d = S.draw; d.snap = r === 'road'; d.join = { after: i };
       d.wps = [{ lat: a[0], lon: a[1], snap: d.snap, fixed: true }, { lat: b[0], lon: b[1], snap: d.snap, fixed: true }];
       d.segs = [{ pts: null }]; routeSeg(0); drawRender();
+      toast(t('join.hint'), 5000);
+    });
+  }
+  // ---------- Line to / from Service ----------
+  // Where service is: places with the SVC icon, legs of kind Service (their start) and SVC IN boxes.
+  // Spots closer than 150 m to one already found count as the same service park.
+  function serviceSpots() {
+    var out = [], add = function (lat, lon, name) {
+      if (lat == null || lon == null) return;
+      if (out.some(function (o) { return RB.hav([o.lat, o.lon], [lat, lon]) < 150; })) return;
+      out.push({ lat: lat, lon: lon, name: name });
+    };
+    (P.places || []).forEach(function (pl) { if (pl.icon === 'service') add(pl.lat, pl.lon, placeTitle(pl)); });
+    P.stages.forEach(function (st) {
+      if (kindOf(st) === 'service' && st.track.length) add(st.track[0][0], st.track[0][1], st.name);
+      (st.points || []).forEach(function (p) { if (p.type === 'SVCIN') add(p.lat, p.lon, st.name + ' ' + t('type.SVCIN')); });
+    });
+    return out;
+  }
+  // short name of a leg for the new leg's name: "SS3" out of "SS3 Ban Nong Muang", else the whole name
+  function legTag(st) { var m = /SS\s*\d+/i.exec(st.name || ''); return m ? m[0].replace(/\s+/g, '') : (st.name || ''); }
+  // dir 'to': from the end of this leg to service (new leg after it); 'from': service to the start of this leg (before it)
+  function svcLine(st, dir) {
+    if (!st.track || st.track.length < 2) return toast(t('err.drawShort'));
+    var spots = serviceSpots();
+    if (!spots.length) return toast(t('svc.none'), 6000);
+    var end = dir === 'to' ? st.track[st.track.length - 1] : st.track[0];
+    spots.forEach(function (o) { o.km = RB.hav(end, [o.lat, o.lon]) / 1000; });
+    spots.sort(function (a, b) { return a.km - b.km; });
+    var pick = spots.length === 1 ? Promise.resolve(0) : ask({ title: t('svc.pick'), choices: spots.map(function (o, i) {
+      return { v: i, label: o.name, note: t('svc.dist', { km: o.km.toFixed(1) }), primary: i === 0 };
+    }) });
+    pick.then(function (i) {
+      if (i == null || !P.stages.includes(st)) return;
+      var o = spots[i], idx = P.stages.indexOf(st), sv = { lat: o.lat, lon: o.lon, snap: true, fixed: true };
+      var leg = { lat: end[0], lon: end[1], snap: true, fixed: true };
+      drawStart();
+      var d = S.draw; d.snap = true;
+      d.join = dir === 'to' ? { after: idx, name: legTag(st) + ' to Service' } : { before: idx, name: 'Service to ' + legTag(st) };
+      d.wps = dir === 'to' ? [leg, sv] : [sv, leg];
+      d.segs = [{ pts: null }]; routeSeg(0); drawRender();
+      map.fitBounds(L.latLngBounds([[d.wps[0].lat, d.wps[0].lon], [d.wps[1].lat, d.wps[1].lon]]).pad(0.2), { animate: false });
       toast(t('join.hint'), 5000);
     });
   }
