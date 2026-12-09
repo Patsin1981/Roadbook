@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.20.1';
+  var APP_VER = '2.20.2';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -2700,6 +2700,10 @@
     var my = (bn - bs) * 0.2 + 0.002, mx = (be - bw) * 0.2 + 0.002;
     var pieces = legPieces(st);
     var ssPiece = pieces.filter(function (pc) { return pc.ss; })[0]; // the picture frames the special stage itself
+    // ...unless that piece is only a small part of the leg (e.g. a "Finish to Service" leg left as SS whose only
+    // "SS" part is FINISH → STOP): then frame the whole leg, or the picture zooms into a few metres
+    var trLen = function (tr) { var s = 0; for (var k = 1; k < tr.length; k++) s += RB.hav(tr[k - 1], tr[k]); return s; };
+    if (ssPiece && pieces.length > 1 && trLen(ssPiece.track) < 0.25 * trLen(st.track)) ssPiece = null;
     var opts = { track: pieces.length > 1 && ssPiece ? ssPiece.track : st.track, lines: pieces.length > 1 ? pieces.map(function (pc) { return { track: pc.track, color: pc.color, width: pc.ss ? 9 : 7 }; }) : null, labels: overviewLabels(st).concat(placeLabels({ n: bn + my, s: bs - my, e: be + mx, w: bw - mx })), color: stageColor(st), layer: S.sat ? 'sat' : 'osm', w: w, h: h, extra: extra, shift: sh ? { e: sh.e, n: sh.n } : null };
     var fontReady = document.fonts && document.fonts.load ? document.fonts.load('bold 26px "Barlow Condensed"').catch(function () {}) : Promise.resolve();
     return fontReady.then(function () { return RBO.render(opts); }).then(function (cv) {
