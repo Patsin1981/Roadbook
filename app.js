@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.20.2';
+  var APP_VER = '2.21.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -1102,6 +1102,7 @@
     $('padColors').innerHTML =
       g(opt('kind', 'free', padPenKind() === 'free', t('pad.kFree')) + opt('kind', 'line', padPenKind() === 'line', t('pad.kLine')) + opt('kind', 'curve', padPenKind() === 'curve', t('pad.kCurve'))) +
       g(opt('w', 'n', (CFG.penW || 'n') === 'n', t('pad.wN')) + opt('w', 'm', CFG.penW === 'm', t('pad.wM')) + opt('w', 'k', CFG.penW === 'k', t('pad.wK'))) +
+      g(opt('pat', '', !CFG.penPat, t('pad.pNorm')) + opt('pat', 'rail', CFG.penPat === 'rail', t('pad.pRail')) + opt('pat', 'dual', CFG.penPat === 'dual', t('pad.pDual'))) +
       g(opt('dash', 1, !!CFG.padDash, t('pad.dashS')) + opt('arrow', 1, !!CFG.penArrow, t('pad.arrowS'))) +
       PAD_COLORS.map(function (c) {
         return '<button type="button" data-pcol="' + c[0] + '" style="background:' + c[0] + '" title="' + t(c[1]) + '" aria-label="' + t(c[1]) + '" aria-pressed="' + (c[0] === cur) + '"></button>';
@@ -1178,17 +1179,19 @@
     return best ? [padClamp(best[0]), padClamp(best[1])] : pt;
   }
   // symbols that sit across the road: when stamped on the drawn route they take the direction of that part of it
-  var PAD_ALIGN = { bridge: 1, bridgeU: 1 };
+  var PAD_ALIGN = { bridge: 1, bridgeU: 1, zebra: 1, rail: 1 };
   function padAlign(k) {
     var h = PD.hand; if (!padHandOn()) return;
-    var best = null, bd = 5;
-    for (var i = 1; i < h.pts.length; i++) { var r = padSegDist([k.x, k.y], h.pts[i - 1], h.pts[i]); if (r.d < bd) { bd = r.d; best = { a: h.pts[i - 1], b: h.pts[i], q: r.q }; } }
+    var best = null, bd = 5, lines = [h.pts].concat((h.side || []).map(function (sd) { return sd.p; })); // the route first, then the side roads
+    lines.forEach(function (L) { for (var i = 1; i < L.length; i++) { var r = padSegDist([k.x, k.y], L[i - 1], L[i]); if (r.d < bd) { bd = r.d; best = { a: L[i - 1], b: L[i], q: r.q }; } } });
     if (!best) return;
     var g = Math.round(Math.atan2(best.b[0] - best.a[0], -(best.b[1] - best.a[1])) * 180 / Math.PI) % 180; // a bridge looks the same both ways
     if (g > 90) g -= 180; if (g <= -90) g += 180;
     k.x = padClamp(best.q[0]); k.y = padClamp(best.q[1]); if (g) k.r = g;
   }
   function padRouteKind() { return CFG.routeKind || 'line'; }
+  // side roads are drawn the same three ways (มือ / ตรง / โค้ง); a curved one keeps sd.cv {a, b, m} so it can be bent again later
+  function padSideKind() { return CFG.sideKind || 'line'; }
   function padNearPt(pts, p) { var bi = 0, bd = 1e9; pts.forEach(function (v, i) { var d = Math.hypot(v[0] - p[0], v[1] - p[1]); if (d < bd) { bd = d; bi = i; } }); return { i: bi, d: bd }; }
   // distance point of a drawn route: where it passes closest to the middle of the box (where the usual junction is), unless set by hand
   function padAutoKm(h) { if (h.atSet || h.pts.length < 3) return; h.at = Math.max(1, Math.min(h.pts.length - 2, padNearPt(h.pts, [0, 0]).i)); }
@@ -1279,10 +1282,11 @@
     $('padRtCtl').hidden = PD.tool !== 'route' && PD.tool !== 'side';
     $('padColors').hidden = PD.tool !== 'pen';
     var rk = padRouteKind();
-    $('padRtHint').textContent = t(PD.tool === 'side' ? 'pad.sideHint' : rk === 'free' ? 'pad.routeFree' : rk === 'curve' ? 'pad.routeCurve' : 'pad.routeHint');
-    $('padRtKinds').hidden = PD.tool !== 'route';
+    var sk = padSideKind(), sdT = PD.tool === 'side', kk = sdT ? sk : rk;
+    $('padRtHint').textContent = t(sdT ? (sk === 'free' ? 'pad.sideFree' : sk === 'curve' ? 'pad.sideCurve' : 'pad.sideHint') : rk === 'free' ? 'pad.routeFree' : rk === 'curve' ? 'pad.routeCurve' : 'pad.routeHint');
+    $('padRtKinds').hidden = PD.tool !== 'route' && !sdT;
     $('padRtKinds').innerHTML = '<span class="pad-optg">' + [['free', 'pad.kFree'], ['line', 'pad.kLine'], ['curve', 'pad.kCurve']].map(function (k) {
-      return '<button type="button" data-rk="' + k[0] + '" aria-pressed="' + (rk === k[0]) + '">' + t(k[1]) + '</button>'; }).join('') + '</span>';
+      return '<button type="button" ' + (sdT ? 'data-sk' : 'data-rk') + '="' + k[0] + '" aria-pressed="' + (kk === k[0]) + '">' + t(k[1]) + '</button>'; }).join('') + '</span>';
     $('padSyms').querySelectorAll('[data-pstk]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.pstk === PD.stamp); });
   }
   function padRender() {
@@ -1296,7 +1300,7 @@
     if (inner) $('padRtBtns').querySelector('[data-rround]').setAttribute('aria-pressed', !!(h.rc && h.rc[PD.rsel]));
     $('padRtBtns').querySelector('[data-rdel]').hidden = !(h && !dense && PD.rsel >= 0);
     $('padSdBtns').hidden = !sdOn;
-    if (sdOn) $('padSdBtns').querySelectorAll('[data-sst]').forEach(function (b) { var sd = h.side[PD.ssel]; b.setAttribute('aria-pressed', b.dataset.sst === (sd.gravel ? 'gravel' : sd.major ? 'major' : 'minor')); });
+    if (sdOn) $('padSdBtns').querySelectorAll('[data-sst]').forEach(function (b) { var sd = h.side[PD.ssel]; b.setAttribute('aria-pressed', b.dataset.sst === (sd.dual ? 'dual' : sd.gravel ? 'gravel' : sd.major ? 'major' : 'minor')); });
     // the adjust buttons show only while a piece is picked; turning and mirroring are for symbols, not name boards
     $('padStkBtns').hidden = !on; $('padStkHint').hidden = !!on;
     if (on) $('padStkBtns').querySelectorAll('[data-pr],[data-pf]').forEach(function (b) { b.hidden = PD.stk[PD.sel].id === 'label'; });
@@ -1323,8 +1327,9 @@
           : '<circle cx="' + f(v[0]) + '" cy="' + f(v[1]) + '" r="2.6" fill="' + fill + '" stroke="#0050B3" stroke-width="0.9"/>';
       });
     } else if (PD.tool === 'side' && h.side && h.side[PD.ssel]) {
-      var q = h.side[PD.ssel].p;
+      var sdq = h.side[PD.ssel], q = sdq.p;
       s += '<polyline points="' + q.map(function (v) { return f(v[0]) + ',' + f(v[1]); }).join(' ') + '" fill="none" stroke="#0050B3" stroke-width="1.4" stroke-dasharray="2 1.5"/>';
+      if (sdq.cv) s += '<circle cx="' + f(sdq.cv.m[0]) + '" cy="' + f(sdq.cv.m[1]) + '" r="3.2" fill="#0050B3" stroke="#0050B3" stroke-width="0.9"/>'; // drag to bend again
     }
     return s;
   }
@@ -1414,10 +1419,12 @@
       }
       if (PD.tool === 'side') {
         if (!padHandOn()) { mv = null; return toast(t('pad.needRoute')); }
+        var cur = PD.hand.side && PD.hand.side[PD.ssel];
+        if (cur && cur.cv && Math.hypot(p[0] - cur.cv.m[0], p[1] - cur.cv.m[1]) < 5) { mv = { s: PD.ssel, bend: true, kept: false }; return; }
         var si = padSideHit(p);
         if (si >= 0) { PD.ssel = si; mv = null; padRender(); return; }
         padKeep(); PD.hand.side = PD.hand.side || [];
-        var a0 = padOnRoute(p); PD.hand.side.push({ p: [a0, a0.slice()] }); PD.ssel = PD.hand.side.length - 1; mv = { s: PD.ssel };
+        var a0 = padOnRoute(p); PD.hand.side.push({ p: [a0, a0.slice()] }); PD.ssel = PD.hand.side.length - 1; mv = { s: PD.ssel, kind: padSideKind(), raw: [a0] };
         padRender(); return;
       }
       if (PD.tool === 'stk') {
@@ -1444,6 +1451,7 @@
       if (CFG.padColor && CFG.padColor !== '#000000') PD.cur.c = CFG.padColor;
       if (CFG.padDash) PD.cur.d = 1;
       if (CFG.penArrow) PD.cur.a = 1;
+      if (CFG.penPat) PD.cur.t = CFG.penPat;
       if (padPenKind() !== 'free') PD.cur.p.push(p);
       padRender();
     });
@@ -1464,7 +1472,12 @@
         padBgDraw(); padRender(); return;
       }
       if (PD.tool === 'side' && mv && PD.hand && PD.hand.side[mv.s]) {
-        var sq = PD.hand.side[mv.s].p; sq[1] = padSnap(sq[0], p); padBgDraw(); padRender(); return;
+        var sdm = PD.hand.side[mv.s], pq = [padClamp(p[0]), padClamp(p[1])];
+        if (mv.bend) { if (!mv.kept) { padKeep(); mv.kept = true; sdm = PD.hand.side[mv.s]; } sdm.cv.m = pq; sdm.p = padCurvePts(sdm.cv); }
+        else if (mv.kind === 'free') { var lr2 = mv.raw[mv.raw.length - 1]; if (Math.hypot(pq[0] - lr2[0], pq[1] - lr2[1]) < 0.8) return; mv.raw.push(pq); sdm.p = mv.raw.slice(); }
+        else if (mv.kind === 'curve') { var ca0 = sdm.p[0]; sdm.cv = { a: ca0, b: pq, m: [(ca0[0] + pq[0]) / 2, (ca0[1] + pq[1]) / 2] }; sdm.p = padCurvePts(sdm.cv); }
+        else sdm.p[1] = padSnap(sdm.p[0], p);
+        padBgDraw(); padRender(); return;
       }
       if (PD.tool === 'stk') {
         var k = PD.stk[PD.sel]; if (!mv || !k) return;
@@ -1493,8 +1506,10 @@
         mv = null; padBgDraw(); padRender(); return;
       }
       if (PD.tool === 'side' && mv && PD.hand && PD.hand.side[mv.s]) {
-        var q2 = PD.hand.side[mv.s].p;
-        if (Math.hypot(q2[1][0] - q2[0][0], q2[1][1] - q2[0][1]) < 4) { PD.hand.side.splice(mv.s, 1); PD.hist.pop(); PD.ssel = -1; padBgDraw(); padRender(); }
+        var sdu = PD.hand.side[mv.s], q2 = sdu.p, e2 = q2[q2.length - 1];
+        if (!mv.bend && Math.hypot(e2[0] - q2[0][0], e2[1] - q2[0][1]) < 4 && (mv.kind !== 'free' || mv.raw.length < 4)) { PD.hand.side.splice(mv.s, 1); PD.hist.pop(); PD.ssel = -1; }
+        else if (mv.kind === 'free') sdu.p = padSmooth(mv.raw); // finger line: smoothed like a route drawn by finger, starts where it touched the route
+        padBgDraw(); padRender();
       }
       mv = null;
       if (PD.cur) {
@@ -1534,10 +1549,12 @@
       else if (k === 'w') CFG.penW = b.dataset.pv;
       else if (k === 'dash') CFG.padDash = !CFG.padDash;
       else if (k === 'arrow') CFG.penArrow = !CFG.penArrow;
+      else if (k === 'pat') { CFG.penPat = b.dataset.pv || ''; if (CFG.penPat) toast(t('pad.patHint'), 4500); }
       if (ce && k !== 'kind') {
         padKeep(); ce = PD.cedit; var s2 = ce.s;
         s2.w = CFG.penW || 'n'; if (CFG.padColor && CFG.padColor !== '#000000') s2.c = CFG.padColor; else delete s2.c;
         if (CFG.padDash) s2.d = 1; else delete s2.d; if (CFG.penArrow) s2.a = 1; else delete s2.a;
+        if (CFG.penPat) s2.t = CFG.penPat; else delete s2.t;
       }
       if (k === 'kind') PD.cedit = null;
       saveCfg(); padColorsFill(); padRender();
@@ -1570,8 +1587,9 @@
       if (PD && (PD.strokes.length || PD.stk.length || PD.hand)) { padKeep(); PD.strokes = []; PD.stk = []; PD.hand = null; PD.sel = PD.rsel = PD.ssel = -1; padBgDraw(); padRender(); }
     };
     $('padRtKinds').onclick = function (e) {
-      var b = e.target.closest('[data-rk]'); if (!b || !PD) return;
-      CFG.routeKind = b.dataset.rk; saveCfg(); PD.rsel = -1; padTools(); padRender();
+      var b = e.target.closest('[data-rk],[data-sk]'); if (!b || !PD) return;
+      if (b.dataset.sk) CFG.sideKind = b.dataset.sk; else { CFG.routeKind = b.dataset.rk; PD.rsel = -1; }
+      saveCfg(); padTools(); padRender();
     };
     $('padRtBtns').onclick = function (e) {
       var b = e.target.closest('button'), h = PD && PD.hand; if (!b || !h) return;
@@ -1590,7 +1608,7 @@
       var b = e.target.closest('button'), sd = PD && PD.hand && PD.hand.side && PD.hand.side[PD.ssel]; if (!b || !sd) return;
       padKeep();
       if (b.dataset.sdel) { PD.hand.side.splice(PD.ssel, 1); PD.ssel = -1; }
-      else { delete sd.major; delete sd.gravel; if (b.dataset.sst === 'major') sd.major = 1; if (b.dataset.sst === 'gravel') sd.gravel = 1; }
+      else { delete sd.major; delete sd.gravel; delete sd.dual; if (b.dataset.sst === 'major') sd.major = 1; if (b.dataset.sst === 'gravel') sd.gravel = 1; if (b.dataset.sst === 'dual') sd.dual = 1; }
       padBgDraw(); padRender();
     };
     $('padDone').onclick = function () {

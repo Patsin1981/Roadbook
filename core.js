@@ -276,10 +276,10 @@
     // roads taken from the map (OpenStreetMap) around the point, drawn under everything else
     (opts.side || []).forEach(function (sd) {
       var q = sd.p; if (!q || q.length < 2) return;
-      var d2 = 'M' + f1(q[0][0]) + ',' + f1(q[0][1]);
-      for (var i = 1; i < q.length - 1; i++) d2 += ' Q' + f1(q[i][0]) + ',' + f1(q[i][1]) + ' ' + f1((q[i][0] + q[i + 1][0]) / 2) + ',' + f1((q[i][1] + q[i + 1][1]) / 2);
-      d2 += ' L' + f1(q[q.length - 1][0]) + ',' + f1(q[q.length - 1][1]);
-      s += '<path d="' + d2 + '" fill="none" stroke="' + ink + '" stroke-width="' + f1(w * (sd.major ? 0.85 : 0.45)) + '" stroke-linecap="round" stroke-linejoin="round"' + (sd.gravel ? ' stroke-dasharray="' + f1(w) + ' ' + f1(w * 0.9) + '"' : '') + '/>';
+      if (sd.dual) {
+        // ถนนคู่ (dual carriageway): two thin lines side by side, about as wide as a main road and a half
+        [-1, 1].forEach(function (sg) { s += '<path d="' + strokePath(offsetPts(q, sg * w * 0.75)) + '" fill="none" stroke="' + ink + '" stroke-width="' + f1(w * 0.4) + '" stroke-linecap="round" stroke-linejoin="round"/>'; });
+      } else s += '<path d="' + strokePath(q) + '" fill="none" stroke="' + ink + '" stroke-width="' + f1(w * (sd.major ? 0.85 : 0.45)) + '" stroke-linecap="round" stroke-linejoin="round"' + (sd.gravel ? ' stroke-dasharray="' + f1(w) + ' ' + f1(w * 0.9) + '"' : '') + '/>';
       var far = q[Math.min(q.length - 1, 3)], near = q[0]; occ.push(brg(far[0] - near[0], far[1] - near[1]));
     });
     (branches || []).forEach(function (b) {
@@ -466,13 +466,41 @@
     q.push([E[0] - ux * cut, E[1] - uy * cut]);
     return { p: q, svg: '<path d="M' + f1s(E[0]) + ',' + f1s(E[1]) + ' L' + f1s(bx - uy * hw) + ',' + f1s(by + ux * hw) + ' L' + f1s(bx + uy * hw) + ',' + f1s(by - ux * hw) + ' Z" fill="' + col + '"/>' };
   }
+  // a line moved sideways by d (+ = right of the way it is drawn), each point along the mean of its two neighbouring directions
+  function offsetPts(p, d) {
+    if (!p || p.length < 2) return p || [];
+    return p.map(function (v, i) {
+      var a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+      return [v[0] - dy / l * d, v[1] + dx / l * d];
+    });
+  }
+  // รางรถไฟ (rail brush): short sleepers across the line every few units, the line itself is the track
+  function railTies(p, sw) {
+    var gap = Math.max(5, sw * 2.6), half = Math.max(3, sw * 1.5), next = gap / 2, d = '';
+    for (var i = 1; i < p.length; i++) {
+      var a = p[i - 1], b = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue;
+      var ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+      while (next <= L) { var x = a[0] + ux * next, y = a[1] + uy * next; d += 'M' + f1s(x - uy * half) + ',' + f1s(y + ux * half) + ' L' + f1s(x + uy * half) + ',' + f1s(y - ux * half) + ' '; next += gap; }
+      next -= L;
+    }
+    return d.trim();
+  }
+  // pen line patterns (t): none = plain line, 'rail' = railway with sleepers, 'dual' = two lines side by side (dual road)
+  var PEN_PAT = { rail: 1, dual: 1 };
   function strokesSVG(list, ink, wn, wk) {
     return (list || []).map(function (s) {
       var sw = s.w === 'k' ? +wk : s.w === 'm' ? (+wn + +wk) / 2 : +wn, da = '', col = s.c && COLOR_RE.test(s.c) ? s.c : ink, pts = s.p, head = '';
+      var pat = PEN_PAT[s.t] ? s.t : '', cap = '" stroke-linecap="round" stroke-linejoin="round"';
       // dashed (d: 1): short dashes, small gaps (the round ends make each dash look 1 line-width longer)
       if (s.d) da = ' stroke-dasharray="' + (sw * 0.6).toFixed(1) + ' ' + (sw * 1.6).toFixed(1) + '"';
       if (s.a && pts && pts.length > 1) { var h = strokeHead(pts, sw, col, s.w === 'k'); pts = h.p; head = h.svg; }
-      return '<path d="' + strokePath(pts) + '" fill="none" stroke="' + col + '" stroke-width="' + f1s(sw) + '" stroke-linecap="round" stroke-linejoin="round"' + da + '/>' + head;
+      if (pat === 'dual' && pts && pts.length > 1) {
+        var lw = Math.max(1.2, sw * 0.6), off = Math.max(2.4, sw * 1.2);
+        return [-1, 1].map(function (sg) { return '<path d="' + strokePath(offsetPts(pts, sg * off)) + '" fill="none" stroke="' + col + '" stroke-width="' + f1s(lw) + cap + da + '/>'; }).join('') + head;
+      }
+      var out = '<path d="' + strokePath(pts) + '" fill="none" stroke="' + col + '" stroke-width="' + f1s(sw) + cap + da + '/>';
+      if (pat === 'rail' && pts && pts.length > 1) { var td = railTies(pts, sw); if (td) out += '<path d="' + td + '" fill="none" stroke="' + col + '" stroke-width="' + f1s(Math.max(1, sw * 0.55)) + '" stroke-linecap="butt"/>'; }
+      return out + head;
     }).join('');
   }
   // the user's own symbols (drawn once, kept in the project), used like the built-in signs
@@ -723,7 +751,7 @@
     PRESETS: PRESETS, nearestPreset: nearestPreset, tulipSVG: tulipSVG, tulipOf: tulipOf, tsdIdeal: tsdIdeal, tsdSpeedAt: tsdSpeedAt,
     Matcher: Matcher, stageCSV: stageCSV, stageGPX: stageGPX, stageKML: stageKML, thinTrack: thin, logGPX: logGPX, sortedPoints: sortedPoints,
     typeLabel: typeLabel, esc: esc, isControl: isControl, suggestCode: suggestCode, trimStage: trimStage, CONTROL_TYPES: CONTROL_TYPES,
-    ZONE_CODES: ZONE_CODES, sliceStage: sliceStage, planSplit: planSplit, setRef: setRef, setLineW: setLineW, setMySym: setMySym, mySymSVG: mySymSVG, stkSVG: stkSVG, handShape: handShape, strokesSVG: strokesSVG, warnOf: warnOf, lineW: function () { return LINE_W; }, roadShape: roadShape, shapeXY: shapeXY, parseKML: parseKML
+    ZONE_CODES: ZONE_CODES, sliceStage: sliceStage, planSplit: planSplit, setRef: setRef, setLineW: setLineW, setMySym: setMySym, mySymSVG: mySymSVG, stkSVG: stkSVG, handShape: handShape, strokesSVG: strokesSVG, offsetPts: offsetPts, warnOf: warnOf, lineW: function () { return LINE_W; }, roadShape: roadShape, shapeXY: shapeXY, parseKML: parseKML
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RB = api;
 })(this);
