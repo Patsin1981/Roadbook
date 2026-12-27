@@ -476,3 +476,109 @@ body.night #stageSel{background-image:url("data:image/svg+xml,%3Csvg xmlns='http
 .pad-area #padMap{position:absolute;width:var(--pz);height:var(--pz);border:1.5px solid #000;box-sizing:border-box}
 .pad.withmap #padBg{background:transparent}
 .pad.withmap #padBg svg{filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff)}
+
+/* ===== v2.22 Modern motorsport look (day). Night mode (body.night) keeps the pure black / white look. =====
+   Only colours, sizes and shapes change here; every control, id and behaviour stays as it was. */
+:root{--n0:#071427;--n1:#0B1D38;--n2:#0F2344;--n3:#12284D;--ln:#1C3A66;--ln2:#2A4F86;--bb:#1E7BFF;--bb2:#6FB0FF;--card:#FFFFFF;--cardline:#D5DCE6;--cardmute:#55627A}
+body:not(.night){--paper:#071427;--ink:#FFFFFF;--mute:#9DB4D6;--rule:#1C3A66;--soft:#0F2344}
+body:not(.night) button{background:var(--n3);border:1px solid var(--ln2);border-radius:10px}
+body:not(.night) button:active{background:var(--bb);color:#fff}
+body:not(.night) button.primary{background:var(--bb);border-color:var(--bb);color:#fff;font-weight:700}
+body:not(.night) .danger-btn{background:transparent;border-color:#E5262E;color:#FF8A8F}
+body:not(.night) .danger-fill{background:#E5262E;border-color:#E5262E;color:#fff}
+body:not(.night) .btn{border:1px solid var(--ln2);border-radius:10px;background:var(--n3)}
+/* header */
+body:not(.night) .bar{background:var(--n1);border-bottom:1px solid var(--ln)}
+body:not(.night) .mode{background:var(--n0);border:1px solid var(--ln);border-radius:10px;padding:3px}
+body:not(.night) .mode button{background:transparent;border:0;border-radius:7px;color:var(--mute);min-height:38px}
+body:not(.night) .mode button[aria-selected=true]{background:var(--bb);color:#fff}
+body:not(.night).mode-org .mode button[aria-selected=true]{background:#fff;color:var(--n0)}
+body:not(.night).mode-rec .mode button[aria-selected=true]{background:#E5262E;color:#fff}
+body:not(.night) #stageSel,body:not(.night) #bookSel{background-color:var(--n3);border:1px solid var(--ln2);border-radius:10px;color:#fff;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239DB4D6' stroke-width='2'/%3E%3C/svg%3E")}
+body:not(.night) option{background:var(--n1);color:#fff}
+/* map buttons */
+body:not(.night) #mapWrap{border-bottom:1px solid var(--ln)}
+body:not(.night) .fab{background:rgba(11,29,56,.94);color:#fff;border:1px solid var(--ln2);border-radius:12px;box-shadow:0 2px 6px rgba(0,0,0,.35);min-height:46px;font-size:14px}
+body:not(.night) .fab[aria-pressed=true]{background:var(--bb);border-color:var(--bb);color:#fff}
+body:not(.night) .hint{border-radius:10px;border:0}
+/* panel, tabs */
+body:not(.night) #panel{background:var(--n1)}
+body:not(.night) .tabs{border-bottom:1px solid var(--ln);padding:4px 8px 0;gap:4px}
+body:not(.night) .tabs button{background:transparent;border:0;border-radius:0;border-bottom:3px solid transparent;color:var(--mute);min-height:46px}
+body:not(.night) .tabs button[aria-selected=true]{border-bottom-color:var(--bb);color:#fff}
+body:not(.night) .group{border-bottom:1px solid var(--ln)}
+body:not(.night) .field input,body:not(.night) .field select,body:not(.night) .alerts input{background:var(--n2);border:1px solid var(--ln2);border-radius:8px;color:#fff}
+body:not(.night) .seg{border:1px solid var(--ln2);border-radius:10px}
+body:not(.night) .seg button{border:0;border-radius:0;background:var(--n3)}
+body:not(.night) .seg button[aria-pressed=true],body:not(.night) .drawbtns>button[aria-pressed=true],body:not(.night) .bopt button[aria-pressed=true],body:not(.night) .ph button[aria-pressed="true"]{background:var(--bb);color:#fff}
+body:not(.night) .drawbar{background:var(--n1);border-top:1px solid var(--ln)}
+body:not(.night) dialog{background:var(--n1);border:1px solid var(--ln2);border-radius:14px}
+body:not(.night) dialog.full{border:0;border-radius:0}
+body:not(.night) .set-head{background:var(--n1);border-bottom:1px solid var(--ln)}
+body:not(.night) .symwrap,body:not(.night) .ph-box,body:not(.night) .stkpick{border:1px solid var(--ln2);border-radius:10px}
+/* roadbook list: paper-white cards, black tulips (as printed) */
+body:not(.night) .rb-row{background:var(--card);color:#000;border:0;border-radius:10px;margin:6px 8px;overflow:hidden;min-height:72px}
+body:not(.night) .rb-row>div+div{border-left:1px solid var(--cardline)}
+body:not(.night) .rb-no,body:not(.night) .rb-text .en{color:var(--cardmute)}
+body:not(.night) .rb-row.sel{background:var(--card);color:#000;box-shadow:inset 0 0 0 3px var(--bb)}
+body:not(.night) .rb-row.sel .rb-no{color:var(--cardmute)}
+body:not(.night) .rb-row.danger .rb-text{box-shadow:inset 4px 0 0 #E5262E}
+body:not(.night) .rb-row.dup{box-shadow:inset 0 0 0 2px #E5262E}
+body:not(.night) .rb-row .tag.DANGER{color:#D9161F}
+/* navigator dashboard */
+body:not(.night) .dash{gap:8px;padding:10px}
+body:not(.night) .trip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:0}
+body:not(.night) .trip-cell{background:var(--n2);border:1px solid var(--ln);border-radius:14px;padding:6px 12px 4px}
+body:not(.night) .trip-cell.partial{border:1px solid var(--bb)}
+body:not(.night) #dash .trip-cell.partial .mid{color:var(--bb2)}
+body:not(.night) #rec .trip-cell.partial{border-color:var(--ln)}
+body:not(.night) .big,body:not(.night) .mid{font-size:clamp(48px,15vw,92px);font-weight:800;line-height:1}
+body:not(.night) #rec .mid{color:#fff}
+body:not(.night) .lbl{font-weight:600;font-size:13px}
+body:not(.night) .status{align-items:center;gap:12px;color:#fff;font-size:20px}
+body:not(.night) .clockrow{margin-left:auto;border:1px solid var(--ln);border-radius:10px;background:var(--n2);padding:0 10px;align-items:center}
+body:not(.night) .clock{font-size:26px}
+body:not(.night) .due{font-size:17px}
+body:not(.night) .due.soon{border-radius:4px}
+body:not(.night) .offroute{border-radius:10px}
+body:not(.night) .goto{border-radius:10px;background:var(--bb)}
+body:not(.night) .goto button.primary{color:var(--bb)}
+body:not(.night) .rb-box{background:var(--card);color:#000;border:0;border-radius:14px;overflow:hidden}
+body:not(.night) .rb-box>div+div{border-left:1px solid var(--cardline)}
+body:not(.night) .rb-box.next{background:var(--card);color:#000;box-shadow:0 0 0 2px var(--bb)}
+body:not(.night) .rb-box.next .rb-km{background:var(--bb);color:#fff;align-items:center;text-align:center}
+body:not(.night) .rb-box.next .to{font-size:clamp(34px,11vw,52px)}
+body:not(.night) .rb-box.next .en,body:not(.night) .rb-box .en{color:var(--cardmute)}
+body:not(.night) .rb-box.then{opacity:1;min-height:60px}
+body:not(.night) .tsd{border:1px solid var(--ln);border-radius:12px;background:var(--n2)}
+body:not(.night) .ctl{gap:8px}
+body:not(.night) .ctl button{min-height:56px;font-size:16px}
+body:not(.night) #bMinus,body:not(.night) #bPlus{font-family:var(--f);font-size:22px;font-weight:700}
+/* recce */
+body:not(.night) .marks{gap:8px}
+body:not(.night) .mark{min-height:110px;border-radius:16px;border:2px solid #fff;background:var(--n3);color:#fff}
+body:not(.night) .mark.danger{border-color:#FFB020;background:#3A2A06;color:#FFD27A}
+body:not(.night) .mark.ctrl{border-color:var(--bb);background:#0D2C5E;color:#9DC6FF}
+body:not(.night) .mark b{color:#fff;font-size:30px}
+body:not(.night) .rec-ph{border-radius:12px;background:transparent;border:1px dashed var(--ln2);color:#D6E4F7}
+body:not(.night) .fin-stats{border:1px solid var(--ln);border-radius:12px}
+body:not(.night) #toast{background:var(--n1);border:1px solid var(--ln2);border-radius:12px}
+/* drawing pad keeps a white drawing area */
+body:not(.night) .pad{background:var(--n1)}
+body:not(.night) .pad-colors .pad-optg{border:1px solid var(--ln2);border-radius:8px}
+body:not(.night) .pad-colors .pad-optg button{background:var(--n3);color:#fff;border-right:1px solid var(--ln2)}
+body:not(.night) .pad-colors .pad-optg button[aria-pressed=true]{background:var(--bb)}
+@media (min-width:900px){
+  body:not(.night).mode-nav main,body:not(.night).mode-rec main{grid-template-columns:480px 1fr}
+  body:not(.night) .big,body:not(.night) .mid{font-size:76px}
+  body:not(.night) .rb-box.next{min-height:150px}
+}
+.rb-box.next{grid-template-columns:110px 112px minmax(0,1fr)}
+@media (min-width:900px){.rb-box.next{grid-template-columns:130px 142px minmax(0,1fr)}}
+/* pickers that show black tulips / symbols keep white tiles */
+body:not(.night) :is(.presets,.branches,.symgrid,.stkpick,.pad-syms,.lbtns) button{background:#fff;color:#000;border:1px solid #C7D0DC}
+body:not(.night) :is(.presets,.branches,.symgrid,.stkpick,.pad-syms) button[aria-pressed=true]{background:#DCEBFF;color:#000;box-shadow:inset 0 0 0 3px var(--bb);border-color:var(--bb)}
+body:not(.night) .types button[aria-pressed=true],body:not(.night) .danger-lv button[aria-pressed=true],body:not(.night) #ptRound[aria-pressed=true],body:not(.night) #ptRoad button[aria-pressed=true]{background:var(--bb);color:#fff;border-color:var(--bb)}
+body:not(.night) .danger-lv button{background:transparent;border-color:#E5262E;color:#FF8A8F}
+body:not(.night) .pad-area::before{content:"";position:absolute;width:var(--pz);height:var(--pz);background:#fff}
+body:not(.night) .tulip-preview{border:0;border-radius:10px}

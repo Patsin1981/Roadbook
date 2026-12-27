@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.21.0';
+  var APP_VER = '2.22.0';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -3651,7 +3651,7 @@
     if (!p) { $(tulipId).innerHTML = ''; $(textId).innerHTML = inId ? t('nav.noNext') : ''; $(kmId).textContent = ''; if (inId) $(inId).textContent = '--'; return; }
     var idx = s.ps.indexOf(p) + 1, ink = isNight() && !inId ? '#fff' : '#000', ins = instr(p);
     $(kmId).textContent = '#' + idx + '  ' + fmtKm(p.d * s.f / 1000);
-    $(tulipId).innerHTML = RB.tulipOf(p, { size: inId ? 84 : 52, ink: ink });
+    $(tulipId).innerHTML = RB.tulipOf(p, { size: inId ? (innerWidth >= 900 ? 128 : 100) : 52, ink: ink }); // bigger next arrow (v2.22 look)
     $(textId).innerHTML = tagHTML(p) + (ins.main ? '<span>' + RB.esc(ins.main) + '</span>' : '') + (p.note ? '<span class="en">' + RB.esc(p.note) + '</span>' : '') + symsHTML(p, inId ? 34 : 24);
     if (inId) {
       var dist = s.x == null ? null : (p.d - s.x) * s.f;
