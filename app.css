@@ -582,3 +582,16 @@ body:not(.night) .types button[aria-pressed=true],body:not(.night) .danger-lv bu
 body:not(.night) .danger-lv button{background:transparent;border-color:#E5262E;color:#FF8A8F}
 body:not(.night) .pad-area::before{content:"";position:absolute;width:var(--pz);height:var(--pz);background:#fff}
 body:not(.night) .tulip-preview{border:0;border-radius:10px}
+
+/* ===== ช่องระยะของจุดถัดไป: ตัวเลขต้องเห็นครบทุกจอ =====
+   ช่องกว้างตามการ์ด และขนาดตัวเลขคิดจากความกว้างช่อง (cqw) ไม่ใช่ความกว้างจอ
+   .long = ตัวเลขเกิน 3 ตัว (1.23 km) ; บรรทัดแรกเป็นค่าสำรองของ browser ที่ไม่รู้จัก cqw */
+.rb-box.next{grid-template-columns:clamp(108px,34%,170px) 112px minmax(0,1fr)}
+body:not(.night) .rb-box.next{grid-template-columns:clamp(108px,34%,170px) 112px minmax(0,1fr)}
+.rb-box.next .rb-km{container-type:inline-size;padding-left:6px;padding-right:6px}
+.rb-box.next .to,body:not(.night) .rb-box.next .to{font-size:40px;font-size:min(50cqw,68px)}
+.rb-box.next .to.long,body:not(.night) .rb-box.next .to.long{font-size:30px;font-size:min(33cqw,56px)}
+.rb-box.next .to small{font-size:.5em;font-weight:700;margin-left:2px}
+.rb-box.next .at{white-space:nowrap}
+@media (max-width:400px){.rb-box.next,body:not(.night) .rb-box.next{grid-template-columns:clamp(108px,34%,170px) 100px minmax(0,1fr)}}
+@media (min-width:900px){.rb-box.next,body:not(.night) .rb-box.next{grid-template-columns:clamp(108px,34%,170px) 142px minmax(0,1fr)}}
