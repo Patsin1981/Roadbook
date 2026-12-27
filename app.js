@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var APP_VER = '2.22.0';
+  var APP_VER = '2.22.1';
   var KEY = 'rb.project.v1', NKEY = 'rb.nav.v1', RKEY = 'rb.rec.v1', LKEY = 'rb.lang', SKEY = 'rb.settings.v1', MKEY = 'rb.meta.v1';
   var COLORS = ['#0050B3', '#D0021B', '#007A3D', '#7A3EB1', '#E07000', '#00838F'];
   var TYPES = ['START', 'TULIP', 'TC', 'PC', 'CP', 'DANGER', 'INFO', 'FINISH', 'STOP', 'SVCIN', 'SVCOUT', 'PFIN', 'PFOUT', 'RGIN', 'RGOUT'];
@@ -57,10 +57,11 @@
   
   // ---------- Theme Colors ----------
   var THEMES = {
-    royal: { mark: '#4169E1', red: '#E74C3C', blue: '#4169E1', nightMark: '#5A7DC7' },
-    green: { mark: '#00B894', red: '#FF7675', blue: '#0984E3', nightMark: '#00A884' },
-    speed: { mark: '#FF6F00', red: '#D32F2F', blue: '#1976D2', nightMark: '#E65100' },
-    champion: { mark: '#FFD700', red: '#DC143C', blue: '#2C3E50', nightMark: '#C0A000' }
+    // bb / bb2 / bbInk = สีปุ่มหลักของธีมกลางวัน (v2.22) — ปุ่มที่เลือก, ช่องระยะจุดถัดไป, เส้นกรอบ
+    royal: { mark: '#4169E1', red: '#E74C3C', blue: '#4169E1', nightMark: '#5A7DC7', bb: '#1E7BFF', bb2: '#6FB0FF', bbInk: '#fff' },
+    green: { mark: '#00B894', red: '#FF7675', blue: '#0984E3', nightMark: '#00A884', bb: '#00A884', bb2: '#55EFC4', bbInk: '#fff' },
+    speed: { mark: '#FF6F00', red: '#D32F2F', blue: '#1976D2', nightMark: '#E65100', bb: '#F26B00', bb2: '#FFB074', bbInk: '#fff' },
+    champion: { mark: '#FFD700', red: '#DC143C', blue: '#2C3E50', nightMark: '#C0A000', bb: '#F2C200', bb2: '#FFE066', bbInk: '#000' }
   };
   function applyTheme() {
     var theme = THEMES[CFG.theme] || THEMES.royal;
@@ -68,6 +69,9 @@
     document.documentElement.style.setProperty('--red', theme.red);
     document.documentElement.style.setProperty('--blue', theme.blue);
     document.documentElement.style.setProperty('--nightMark', theme.nightMark);
+    document.documentElement.style.setProperty('--bb', theme.bb);
+    document.documentElement.style.setProperty('--bb2', theme.bb2);
+    document.documentElement.style.setProperty('--bbInk', theme.bbInk);
     
     // Update theme-color in meta tag
     var meta = document.querySelector('meta[name="theme-color"]');
