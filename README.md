@@ -12,12 +12,14 @@
 | sw.js, manifest.webmanifest, icons/ | ทำให้ติดตั้งเป็นแอปและเปิดแบบ offline ได้ |
 | vendor/leaflet, fonts/ | ไลบรารีแผนที่และฟอนต์ (เก็บในตัว ไม่ต้องโหลดจากเน็ต) |
 
-## เอาขึ้น GitHub Pages (ฟรี ทำครั้งเดียว ต้องใช้คอม)
+## ที่อยู่แอปและการขึ้นเว็บ (ตั้งแต่ v2.23)
 
-1. สมัคร/ล็อกอิน github.com แล้วกด **New repository** ตั้งชื่อเช่น `roadbook` เลือก **Public** กด Create
-2. ในหน้า repo กด **Add file > Upload files** แล้วลาก *ทุกไฟล์และโฟลเดอร์ย่อย* ในโฟลเดอร์นี้ลงไป (ไม่ใช่ลากโฟลเดอร์ `roadbook-app` ทั้งก้อน ต้องให้ `index.html` อยู่ชั้นบนสุดของ repo) กด **Commit changes**
-3. ไปที่ **Settings > Pages** ช่อง Source เลือก **Deploy from a branch**, Branch `main`, โฟลเดอร์ `/ (root)` กด Save
-4. รอ 1–2 นาที จะได้ลิงก์ `https://<ชื่อ user>.github.io/roadbook/`
+- ที่อยู่แอป: **https://roadbook.trackgridstudio.com/** (Cloudflare Workers ชื่อ `roadbook`, ไฟล์ล้วน ไม่มีโค้ดฝั่ง server)
+- push ขึ้น branch `main` = Cloudflare Workers Builds เอาขึ้นเว็บเองภายในประมาณ 1 นาที (`npx wrangler deploy` ตาม `wrangler.jsonc`)
+- branch อื่น build เป็น Preview (`npx wrangler preview`) ไม่กระทบแอปจริง
+- ไฟล์ที่ไม่เอาขึ้นเว็บอยู่ใน `.assetsignore`; header ของ sw.js / index.html / manifest อยู่ใน `_headers`
+- ที่อยู่เดิม https://patsin1981.github.io/Roadbook/ (GitHub Pages) เปิดไว้ช่วงย้าย: แสดงแถบ "ย้ายข้อมูล" ส่งโปรเจกต์ + รูปไปที่อยู่ใหม่ (move.js) — เมื่อทุกเครื่องย้ายแล้วค่อยปิด Pages ใน Settings > Pages ของ repo
+- ทุก release: เปลี่ยน `APP_VER` ใน app.js และ `VER` ใน sw.js ให้ตรงกัน
 
 GPS ของ browser ใช้ได้เฉพาะเว็บที่เป็น https เท่านั้น ถ้าเปิดไฟล์ index.html ตรงๆ ในเครื่องจะใช้ GPS ไม่ได้
 
@@ -27,6 +29,11 @@ GPS ของ browser ใช้ได้เฉพาะเว็บที่เ�
 2. กดเมนู ⋮ > **ติดตั้งแอป** (หรือ Add to Home screen) หรือกดปุ่ม "ติดตั้งแอปลงเครื่อง" ในแท็บ ไฟล์
 3. ตอนกด "เริ่ม GPS" ครั้งแรก ให้อนุญาตตำแหน่งแบบ **แม่นยำ (Precise)**
 4. แนะนำ: ตั้งค่า Android > แอป > Chrome > แบตเตอรี่ > **ไม่จำกัด** เพื่อไม่ให้ระบบลดความถี่ GPS
+
+## มีอะไรใหม่ใน v2.23
+
+- แอปย้ายไป https://roadbook.trackgridstudio.com/ (Cloudflare) — เปิดที่อยู่เดิมจะมีแถบ "ย้ายข้อมูล" กดแล้วโปรเจกต์ ตั้งค่า และรูปถูกส่งไปที่อยู่ใหม่ (ถ้าที่อยู่ใหม่มีโปรเจกต์อยู่แล้วจะถามก่อนแทนที่); ถ้าส่งไม่ได้ ใช้ ไฟล์ > สำรองข้อมูล + รูป แล้วเปิดไฟล์ที่ที่อยู่ใหม่
+- ถ้าติดตั้งแอปไว้ ให้ติดตั้งใหม่จากที่อยู่ใหม่ แล้วลบไอคอนเก่า
 
 ## มีอะไรใหม่ใน v2.22.1
 

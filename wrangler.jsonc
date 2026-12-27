@@ -1,0 +1,19 @@
+// Cloudflare Workers: เอาทั้งโฟลเดอร์นี้ขึ้นเป็นเว็บแบบไฟล์ล้วน (ไม่มีโค้ดฝั่ง server)
+// ไฟล์ที่ไม่เอาขึ้นอยู่ใน .assetsignore
+// ที่อยู่จริงของแอป: https://roadbook.trackgridstudio.com (ปิด workers.dev ไว้ ให้ทุกคนใช้ที่อยู่เดียว
+// เพราะโปรเจกต์ / รูปในเครื่องผู้ใช้ผูกกับที่อยู่) — ย้ายมาจาก GitHub Pages ใน v2.23 (ดู move.js)
+// push ขึ้น main = ขึ้นเว็บทันที (Cloudflare Workers Builds)
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "roadbook",
+  "compatibility_date": "2026-12-27",
+  "observability": { "enabled": true },
+  "assets": { "directory": "." },
+  "routes": [
+    { "pattern": "roadbook.trackgridstudio.com", "custom_domain": true }
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  // build ของ branch อื่น (ไม่ใช่ main) รัน npx wrangler preview ซึ่งต้องมี block นี้ (ว่างได้)
+  "previews": {}
+}

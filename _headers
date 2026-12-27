@@ -1,0 +1,11 @@
+# Cloudflare Workers static assets: ตั้ง header ต่อไฟล์ (GitHub Pages ไม่อ่านไฟล์นี้)
+# ไฟล์ที่ต้องได้ของใหม่ทุกครั้ง: service worker, หน้าแรก, manifest
+/sw.js
+  Cache-Control: no-cache
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Content-Type: application/manifest+json
+  Cache-Control: no-cache
